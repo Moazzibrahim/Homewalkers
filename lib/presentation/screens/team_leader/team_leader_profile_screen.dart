@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
 import 'package:homewalkers_app/presentation/screens/team_leader/team_leader_tabs_screen.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/auth/auth_cubit.dart';
@@ -13,9 +15,33 @@ import 'package:homewalkers_app/presentation/widgets/custom_app_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 
-class TeamLeaderProfileScreen extends StatelessWidget {
+class TeamLeaderProfileScreen extends StatefulWidget {
   final bool showNavBar;
   const TeamLeaderProfileScreen({super.key, this.showNavBar = false});
+
+  @override
+  State<TeamLeaderProfileScreen> createState() =>
+      _TeamLeaderProfileScreenState();
+}
+
+class _TeamLeaderProfileScreenState extends State<TeamLeaderProfileScreen> {
+  // 👈 cubit الـ badge
+  late final WaUnreadCubit _waUnread;
+
+  @override
+  void initState() {
+    super.initState();
+    // الـ FAB بيظهر بس لما showNavBar = true، فمالوش لازمة نعمل cubit غير كده
+    if (widget.showNavBar) {
+      _waUnread = WaUnreadCubit(WaChatApi())..init();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.showNavBar) _waUnread.close();
+    super.dispose();
+  }
 
   // ── original logic (unchanged) ──────────────────────────────
   Future<String> checkAuthName() async {
@@ -78,50 +104,100 @@ class TeamLeaderProfileScreen extends StatelessWidget {
 
     return Scaffold(
       bottomNavigationBar:
-          showNavBar ? SharedTeamLeaderNavBar(currentIndex: 3) : null,
+          widget.showNavBar ? SharedTeamLeaderNavBar(currentIndex: 3) : null,
       floatingActionButton:
-          showNavBar
+          widget.showNavBar
               ? Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   // ── WhatsApp (فوق) ──
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF25D366), Color(0xFF00A884)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF25D366).withOpacity(0.4),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: FloatingActionButton(
-                      heroTag: 'wa_chats_fab',
-                      backgroundColor: Colors.transparent,
-                      elevation: 0,
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const WhatsAppChatsScreen(),
+                  // ── WhatsApp (فوق) ──
+                  Stack(
+                    clipBehavior:
+                        Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF25D366), Color(0xFF00A884)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
                           ),
-                        );
-                      },
-                      child: const Icon(
-                        Icons.chat_bubble_outline,
-                        size: 26,
-                        color: Colors.white,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF25D366).withOpacity(0.4),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: FloatingActionButton(
+                          heroTag: 'wa_chats_fab',
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const WhatsAppChatsScreen(),
+                              ),
+                            ).then(
+                              (_) => _waUnread.refresh(),
+                            ); // 👈 حدّث الرقم لما ترجع
+                          },
+                          child: const Icon(
+                            Icons.chat_bubble_outline,
+                            size: 26,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
-                    ),
+
+                      // 👈 الـ badge
+                      Positioned(
+                        top: -4,
+                        right: -4,
+                        child: BlocBuilder<WaUnreadCubit, int>(
+                          bloc: _waUnread,
+                          builder: (context, count) {
+                            if (count <= 0) {
+                              return const SizedBox.shrink(); // مفيش رقم = مفيش badge
+                            }
+                            return Container(
+                              constraints: const BoxConstraints(
+                                minWidth: 20,
+                                minHeight: 20,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Colors.red,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isDark ? Colors.black : Colors.white,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Text(
+                                count > 99 ? '99+' : '$count',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.1,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   // ── Add lead (تحت) ──

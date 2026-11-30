@@ -10,7 +10,9 @@ import 'package:homewalkers_app/core/constants/event_handler.dart';
 import 'package:homewalkers_app/data/data_sources/Admin_with_pagination/fetch_data_with_pagination.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_users_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/meeting/get_meeting_comments.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/admin_data_dashboard_screen.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/admin_leads_screen.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/admin_sales_sceen.dart';
@@ -518,6 +520,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     with WidgetsBindingObserver {
   String _userName = 'User';
   Timer? _autoRefreshTimer;
+  late final WaUnreadCubit _waUnread;
 
   void _onLeadCreated() {
     if (!mounted) return;
@@ -533,6 +536,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     LeadEvents.leadCreated.addListener(_onLeadCreated); // ✅ اسمع للإشارة
     context.read<GetAllUsersCubit>().fetchStagesStats();
     context.read<NotificationCubit>().fetchAllNotifications(); // ✅ جديد
+    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
 
     _loadUserName();
   }
@@ -549,6 +553,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     LeadEvents.leadCreated.removeListener(_onLeadCreated); // ✅ مهم
     WidgetsBinding.instance.removeObserver(this);
     _autoRefreshTimer?.cancel();
+    _waUnread.close(); // 👈 جديد
     super.dispose();
   }
 
@@ -558,6 +563,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       print("App resumed — refreshing admin dashboard data...");
       context.read<GetAllUsersCubit>().fetchStagesStats();
       context.read<NotificationCubit>().fetchAllNotifications(); // ✅ جديد
+      _waUnread.refresh(); // 👈 جديد
     }
   }
 
@@ -659,6 +665,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final double tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
     final int crossAxisCount = isTabletDevice ? 3 : 2;
     final double childAspectRatio = isTabletDevice ? 2.2 : 2.0;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       bottomNavigationBar:
@@ -671,42 +678,91 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   // ── WhatsApp (فوق) ──
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF25D366), Color(0xFF00A884)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF25D366).withOpacity(0.4),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: FloatingActionButton(
-                      heroTag: 'wa_chats_fab',
-                      backgroundColor: Colors.transparent,
-                      elevation: 0,
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const WhatsAppChatsScreen(),
+                  // ── WhatsApp (فوق) ──
+                  Stack(
+                    clipBehavior:
+                        Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF25D366), Color(0xFF00A884)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
                           ),
-                        );
-                      },
-                      child: const Icon(
-                        Icons.chat_bubble_outline,
-                        size: 26,
-                        color: Colors.white,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF25D366).withOpacity(0.4),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: FloatingActionButton(
+                          heroTag: 'wa_chats_fab',
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const WhatsAppChatsScreen(),
+                              ),
+                            ).then(
+                              (_) => _waUnread.refresh(),
+                            ); // 👈 حدّث الرقم لما ترجع
+                          },
+                          child: const Icon(
+                            Icons.chat_bubble_outline,
+                            size: 26,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
-                    ),
+
+                      // 👈 الـ badge
+                      Positioned(
+                        top: -4,
+                        right: -4,
+                        child: BlocBuilder<WaUnreadCubit, int>(
+                          bloc: _waUnread,
+                          builder: (context, count) {
+                            if (count <= 0)
+                              return const SizedBox.shrink(); // مفيش رقم = مفيش badge
+                            return Container(
+                              constraints: const BoxConstraints(
+                                minWidth: 20,
+                                minHeight: 20,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Colors.red,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isDark ? Colors.black : Colors.white,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Text(
+                                count > 99 ? '99+' : '$count',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.1,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   // ── Add lead (تحت) ──

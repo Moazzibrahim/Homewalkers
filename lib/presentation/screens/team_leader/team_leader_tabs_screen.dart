@@ -6,7 +6,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/data_sources/login_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/team_leader/get_dashboard_leads_count.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
 import 'package:homewalkers_app/presentation/screens/team_leader/team_leader_assign_screen.dart';
 import 'package:homewalkers_app/presentation/screens/team_leader/team_leader_dashboard_screen.dart';
@@ -188,17 +190,21 @@ class TeamLeaderTabsScreen extends StatefulWidget {
 class _TabsScreenState extends State<TeamLeaderTabsScreen> {
   int _currentIndex = 0;
   final PageController _pageController = PageController();
+  late final WaUnreadCubit _waUnread;
 
   @override
   void initState() {
     super.initState();
     context.read<NotificationCubit>().initNotifications();
+    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
+
     print("init notifications called");
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    _waUnread.close(); // 👈 جديد
     super.dispose();
   }
 
@@ -225,42 +231,87 @@ class _TabsScreenState extends State<TeamLeaderTabsScreen> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // ── WhatsApp (فوق) ──
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                colors: [Color(0xFF25D366), Color(0xFF00A884)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF25D366).withOpacity(0.4),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: FloatingActionButton(
-              heroTag: 'wa_chats_fab',
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const WhatsAppChatsScreen(),
+          // ── WhatsApp (فوق) ──
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF25D366), Color(0xFF00A884)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                );
-              },
-              child: const Icon(
-                Icons.chat_bubble_outline,
-                size: 26,
-                color: Colors.white,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF25D366).withOpacity(0.4),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: FloatingActionButton(
+                  heroTag: 'wa_chats_fab',
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const WhatsAppChatsScreen(),
+                      ),
+                    ).then(
+                      (_) => _waUnread.refresh(),
+                    ); // 👈 حدّث الرقم لما ترجع
+                  },
+                  child: const Icon(
+                    Icons.chat_bubble_outline,
+                    size: 26,
+                    color: Colors.white,
+                  ),
+                ),
               ),
-            ),
+
+              // 👈 الـ badge
+              Positioned(
+                top: -4,
+                right: -4,
+                child: BlocBuilder<WaUnreadCubit, int>(
+                  bloc: _waUnread,
+                  builder: (context, count) {
+                    if (count <= 0) return const SizedBox.shrink();
+                    return Container(
+                      constraints: const BoxConstraints(
+                        minWidth: 20,
+                        minHeight: 20,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isDarkMode ? Colors.black : Colors.white,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : '$count',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          height: 1.1,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           // ── Add lead (تحت) ──

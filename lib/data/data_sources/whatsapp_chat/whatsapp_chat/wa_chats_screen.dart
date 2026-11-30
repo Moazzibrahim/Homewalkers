@@ -10,6 +10,7 @@ import 'wa_api.dart';
 import 'wa_chat_room_screen.dart';
 import 'wa_inbox_cubit.dart';
 import 'wa_models.dart';
+
 class WaColors {
   // Light
   static const bgLight = Color(0xFFEFEAE2);
@@ -57,6 +58,115 @@ class _ChatsViewState extends State<_ChatsView> {
   final _searchCtrl = TextEditingController();
   Timer? _debounce;
   String? _assignTo; // sales user selected for assignment
+
+  /// Bottom sheet فيه سيرش للسيلز — بيرجّع القيمة المختارة ('' = all | 'none' | salesId)
+  Future<void> _pickSales(BuildContext ctx, WaInboxState s) async {
+    final cubit = ctx.read<WaInboxCubit>();
+    final perms = s.permissions;
+    final dark = WaColors.isDark(ctx);
+
+    // كل الخيارات (الأول All وUnassigned ثم السيلز)
+    final all = <WaSalesOption>[
+      const WaSalesOption('', 'All sales'),
+      if (perms?.all == true) const WaSalesOption('none', 'Unassigned'),
+      ...s.sales,
+    ];
+
+    final picked = await showModalBottomSheet<String>(
+      context: ctx,
+      isScrollControlled: true, // عشان الكيبورد ما يغطيش القايمة
+      backgroundColor: dark ? WaColors.bgDark : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16.r)),
+      ),
+      builder: (sheetCtx) {
+        String q = '';
+        return StatefulBuilder(
+          builder: (_, setSheet) {
+            // فلترة محلية بالاسم
+            final list =
+                all
+                    .where(
+                      (x) => x.label.toLowerCase().contains(q.toLowerCase()),
+                    )
+                    .toList();
+            return Padding(
+              // يرفع الشيت فوق الكيبورد
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
+              ),
+              child: SizedBox(
+                height: MediaQuery.of(sheetCtx).size.height * 0.6,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 6.h),
+                      child: TextField(
+                        autofocus: true,
+                        onChanged: (v) => setSheet(() => q = v),
+                        decoration: InputDecoration(
+                          hintText: 'Search sales...',
+                          prefixIcon: const Icon(
+                            Icons.search,
+                            color: Colors.grey,
+                          ),
+                          isDense: true,
+                          filled: true,
+                          fillColor:
+                              dark ? WaColors.inDark : const Color(0xFFF0F2F5),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24.r),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child:
+                          list.isEmpty
+                              ? Center(
+                                child: Text(
+                                  'No results',
+                                  style: TextStyle(
+                                    fontSize: 14.sp,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                              )
+                              : ListView.builder(
+                                itemCount: list.length,
+                                itemBuilder: (_, i) {
+                                  final x = list[i];
+                                  final isSel = x.id == s.salesFilter;
+                                  return ListTile(
+                                    title: Text(
+                                      x.label,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing:
+                                        isSel
+                                            ? const Icon(
+                                              Icons.check,
+                                              color: WaColors.green,
+                                            )
+                                            : null,
+                                    onTap: () => Navigator.pop(sheetCtx, x.id),
+                                  );
+                                },
+                              ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    // null = اتقفل من غير اختيار → منعملش حاجة
+    if (picked != null) cubit.setSalesFilter(picked);
+  }
 
   @override
   void initState() {
@@ -218,38 +328,46 @@ class _ChatsViewState extends State<_ChatsView> {
               if (perms?.canFilter == true) ...[
                 SizedBox(width: 10.w),
                 Expanded(
-                  child: DropdownButtonFormField<String>(
-                    value: s.salesFilter,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10.w,
-                        vertical: 8.h,
+                  child: InkWell(
+                    onTap: () => _pickSales(ctx, s),
+                    borderRadius: BorderRadius.circular(10.r),
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10.w,
+                          vertical: 10.h,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
                       ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10.r),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              // اسم السيلز المختار حاليًا
+                              s.salesFilter.isEmpty
+                                  ? 'All sales'
+                                  : s.salesFilter == 'none'
+                                  ? 'Unassigned'
+                                  : s.sales
+                                      .firstWhere(
+                                        (x) => x.id == s.salesFilter,
+                                        orElse:
+                                            () => const WaSalesOption(
+                                              '',
+                                              'All sales',
+                                            ),
+                                      )
+                                      .label,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const Icon(Icons.arrow_drop_down),
+                        ],
                       ),
                     ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('All sales'),
-                      ),
-                      // "Unassigned" for admin only (all = true)
-                      if (perms?.all == true)
-                        const DropdownMenuItem(
-                          value: 'none',
-                          child: Text('Unassigned'),
-                        ),
-                      ...s.sales.map(
-                        (x) => DropdownMenuItem(
-                          value: x.id,
-                          child: Text(x.label, overflow: TextOverflow.ellipsis),
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) => cubit.setSalesFilter(v ?? ''),
                   ),
                 ),
               ],

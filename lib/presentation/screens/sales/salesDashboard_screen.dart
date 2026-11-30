@@ -9,7 +9,9 @@ import 'package:homewalkers_app/core/constants/event_handler.dart';
 import 'package:homewalkers_app/core/utils/dialog_utils.dart';
 import 'package:homewalkers_app/data/data_sources/get_sales_dashboard_count_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/meeting/get_meeting_comments.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/meetingCommentsScreen.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_data_dashboard_screen.dart';
@@ -146,6 +148,7 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
   late double tabletFontScale;
   late double tabletWidthScale;
   late double tabletHeightScale;
+  late final WaUnreadCubit _waUnread;
 
   void _onLeadCreated() {
     if (!mounted) return;
@@ -157,6 +160,7 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
   @override
   void initState() {
     super.initState();
+    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
     WidgetsBinding.instance.addObserver(this);
     _checkAuth();
     LeadEvents.leadCreated.addListener(_onLeadCreated); // ✅ اسمع للإشارة
@@ -218,6 +222,7 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _waUnread.close(); // 👈 جديد
     LeadEvents.leadCreated.removeListener(_onLeadCreated); // ✅ مهم
     _dashboardCubit.close();
     super.dispose();
@@ -227,6 +232,7 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
   Widget build(BuildContext context) {
     final isLargeTablet = ResponsiveHelper.isLargeTablet(context);
     final isTablet = ResponsiveHelper.isTablet(context);
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     return BlocProvider.value(
       value: _dashboardCubit,
@@ -240,42 +246,90 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     // ── WhatsApp (فوق) ──
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF25D366), Color(0xFF00A884)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF25D366).withOpacity(0.4),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: FloatingActionButton(
-                        heroTag: 'wa_chats_fab',
-                        backgroundColor: Colors.transparent,
-                        elevation: 0,
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const WhatsAppChatsScreen(),
+                    // ── WhatsApp (فوق) ──
+                    Stack(
+                      clipBehavior:
+                          Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF25D366), Color(0xFF00A884)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
                             ),
-                          );
-                        },
-                        child: const Icon(
-                          Icons.chat_bubble_outline,
-                          size: 26,
-                          color: Colors.white,
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF25D366).withOpacity(0.4),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: FloatingActionButton(
+                            heroTag: 'wa_chats_fab',
+                            backgroundColor: Colors.transparent,
+                            elevation: 0,
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const WhatsAppChatsScreen(),
+                                ),
+                              ).then(
+                                (_) => _waUnread.refresh(),
+                              ); // 👈 حدّث الرقم لما ترجع
+                            },
+                            child: const Icon(
+                              Icons.chat_bubble_outline,
+                              size: 26,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
-                      ),
+                        // 👈 الـ badge
+                        Positioned(
+                          top: -4,
+                          right: -4,
+                          child: BlocBuilder<WaUnreadCubit, int>(
+                            bloc: _waUnread,
+                            builder: (context, count) {
+                              if (count <= 0)
+                                return const SizedBox.shrink(); // مفيش رقم = مفيش badge
+                              return Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 20,
+                                  minHeight: 20,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                ),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Colors.red,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isDark ? Colors.black : Colors.white,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Text(
+                                  count > 99 ? '99+' : '$count',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     // ── Add lead (تحت) ──
