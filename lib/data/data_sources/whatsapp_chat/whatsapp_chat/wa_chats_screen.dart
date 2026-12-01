@@ -60,19 +60,15 @@ class _ChatsViewState extends State<_ChatsView> {
   String? _assignTo; // sales user selected for assignment
 
   /// Bottom sheet فيه سيرش للسيلز — بيرجّع القيمة المختارة ('' = all | 'none' | salesId)
-  Future<void> _pickSales(BuildContext ctx, WaInboxState s) async {
-    final cubit = ctx.read<WaInboxCubit>();
-    final perms = s.permissions;
+  /// Bottom sheet فيه سيرش — بيرجّع id المختار أو null لو اتقفل من غير اختيار
+  Future<String?> _showSalesSheet(
+    BuildContext ctx, {
+    required List<WaSalesOption> options,
+    String? selectedId,
+  }) {
     final dark = WaColors.isDark(ctx);
 
-    // كل الخيارات (الأول All وUnassigned ثم السيلز)
-    final all = <WaSalesOption>[
-      const WaSalesOption('', 'All sales'),
-      if (perms?.all == true) const WaSalesOption('none', 'Unassigned'),
-      ...s.sales,
-    ];
-
-    final picked = await showModalBottomSheet<String>(
+    return showModalBottomSheet<String>(
       context: ctx,
       isScrollControlled: true, // عشان الكيبورد ما يغطيش القايمة
       backgroundColor: dark ? WaColors.bgDark : Colors.white,
@@ -85,7 +81,7 @@ class _ChatsViewState extends State<_ChatsView> {
           builder: (_, setSheet) {
             // فلترة محلية بالاسم
             final list =
-                all
+                options
                     .where(
                       (x) => x.label.toLowerCase().contains(q.toLowerCase()),
                     )
@@ -137,14 +133,13 @@ class _ChatsViewState extends State<_ChatsView> {
                                 itemCount: list.length,
                                 itemBuilder: (_, i) {
                                   final x = list[i];
-                                  final isSel = x.id == s.salesFilter;
                                   return ListTile(
                                     title: Text(
                                       x.label,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     trailing:
-                                        isSel
+                                        x.id == selectedId
                                             ? const Icon(
                                               Icons.check,
                                               color: WaColors.green,
@@ -163,7 +158,21 @@ class _ChatsViewState extends State<_ChatsView> {
         );
       },
     );
+  }
 
+  /// فلتر السيلز في الهيدر ('' = all | 'none' | salesId)
+  Future<void> _pickSales(BuildContext ctx, WaInboxState s) async {
+    final cubit = ctx.read<WaInboxCubit>();
+    final all = <WaSalesOption>[
+      const WaSalesOption('', 'All sales'),
+      if (s.permissions?.all == true) const WaSalesOption('none', 'Unassigned'),
+      ...s.sales,
+    ];
+    final picked = await _showSalesSheet(
+      ctx,
+      options: all,
+      selectedId: s.salesFilter,
+    );
     // null = اتقفل من غير اختيار → منعملش حاجة
     if (picked != null) cubit.setSalesFilter(picked);
   }
@@ -513,26 +522,55 @@ class _ChatsViewState extends State<_ChatsView> {
         child: Row(
           children: [
             Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: _assignTo,
-                isExpanded: true,
-                hint: const Text('Choose sales'),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10.r),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10.r),
+                onTap: () async {
+                  // نفس الشيت اللي فيه السيرش
+                  final picked = await _showSalesSheet(
+                    ctx,
+                    options: s.sales,
+                    selectedId: _assignTo,
+                  );
+                  if (picked != null) setState(() => _assignTo = picked);
+                },
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 10.w,
+                      vertical: 12.h,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10.r),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          // اسم السيلز المختار أو الـ hint
+                          _assignTo == null
+                              ? 'Choose sales'
+                              : s.sales
+                                  .firstWhere(
+                                    (x) => x.id == _assignTo,
+                                    orElse:
+                                        () => const WaSalesOption(
+                                          '',
+                                          'Choose sales',
+                                        ),
+                                  )
+                                  .label,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _assignTo == null ? Colors.grey : null,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down),
+                    ],
                   ),
                 ),
-                items:
-                    s.sales
-                        .map(
-                          (x) => DropdownMenuItem(
-                            value: x.id,
-                            child: Text(x.label),
-                          ),
-                        )
-                        .toList(),
-                onChanged: (v) => setState(() => _assignTo = v),
               ),
             ),
             SizedBox(width: 8.w),
