@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 // ignore_for_file: deprecated_member_use
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/data_sources/login_api_service.dart';
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
@@ -191,6 +192,7 @@ class _TabsScreenState extends State<SalesTabsScreen> {
   @override
   void initState() {
     super.initState();
+    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
     context.read<NotificationCubit>().initNotifications();
     print("init notifications called");
   }
