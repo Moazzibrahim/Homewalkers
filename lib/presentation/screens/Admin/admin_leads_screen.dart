@@ -24,6 +24,7 @@ import 'package:homewalkers_app/data/models/leadsAdminModelWithPagination.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/admin_data_dashboard_screen.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/admin_lead_details.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/admin_tabs_screen.dart';
+import 'package:homewalkers_app/presentation/screens/lead_chat_button.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
 import 'package:homewalkers_app/presentation/viewModels/All_leads_with_pagination/cubit/all_leads_cubit_with_pagination_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/All_leads_with_pagination/cubit/all_leads_cubit_with_pagination_state.dart';
@@ -162,6 +163,12 @@ class AdminLeadsScreen extends StatefulWidget {
   final int? leadsCount;
   final List<String>? salesIdss;
   final bool showNavBar; // ← أضف ده
+  final List<String>? channelIds;
+  final List<String>? projectIds;
+  final List<String>? campaignIds;
+  final DateTime? creationFrom;
+  final DateTime? creationTo;
+  final String? initialSearch;
 
   const AdminLeadsScreen({
     super.key,
@@ -174,6 +181,12 @@ class AdminLeadsScreen extends StatefulWidget {
     this.leadsCount,
     this.salesIdss,
     this.showNavBar = true,
+    this.channelIds,
+    this.projectIds,
+    this.campaignIds,
+    this.creationFrom,
+    this.creationTo,
+    this.initialSearch,
   });
 
   @override
@@ -230,17 +243,29 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
   int _currentTrashPage = 1;
   final ScrollController _trashScrollController = ScrollController();
   late final WaUnreadCubit _waUnread;
+  late final LeadChatResolver _chatResolver;
 
   @override
   void initState() {
     super.initState();
     _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
+    _chatResolver = LeadChatResolver();
 
     _nameSearchController = TextEditingController();
 
     // ✅ تعديل: تحويل stageId الفردي إلى List
     if (widget.stageId != null && widget.stageId!.isNotEmpty) {
       _selectedStageFilter = [widget.stageId!];
+    }
+    _selectedChannelFilter = [...?widget.channelIds];
+    _selectedProjectFilter = [...?widget.projectIds];
+    _selectedCampaignFilter = [...?widget.campaignIds];
+    _startDateFilter = widget.creationFrom;
+    _endDateFilter = widget.creationTo;
+    if (widget.initialSearch != null && widget.initialSearch!.isNotEmpty) {
+      _searchQuery = widget.initialSearch!;
+      _searchController.text = _searchQuery;
+      _isSearchVisible = true;
     }
 
     _showDuplicatesOnly = widget.showDuplicatesOnly ?? false;
@@ -306,6 +331,15 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
           widget.salesIdss != null && widget.salesIdss!.isNotEmpty
               ? widget.salesIdss
               : null,
+      search: _searchQuery.isNotEmpty ? _searchQuery : null,
+      channelIds:
+          _selectedChannelFilter.isNotEmpty ? _selectedChannelFilter : null,
+      projectIds:
+          _selectedProjectFilter.isNotEmpty ? _selectedProjectFilter : null,
+      campaignIds:
+          _selectedCampaignFilter.isNotEmpty ? _selectedCampaignFilter : null,
+      creationDateFrom: _startDateFilter,
+      creationDateTo: _endDateFilter,
     );
   }
 
@@ -416,6 +450,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
     _scrollController.dispose();
     _trashScrollController.dispose();
     _waUnread.close(); // 👈 جديد
+    _chatResolver.dispose();
     super.dispose();
   }
 
@@ -2338,10 +2373,19 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                     if (leads == null || leads.isEmpty) {
                       return const Center(child: Text('No leads found.'));
                     }
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      _chatResolver.ensure(
+                        leads
+                            .map((l) => l.id ?? '')
+                            .where((id) => id.isNotEmpty),
+                      );
+                    });
                     return RefreshIndicator(
                       onRefresh: () async {
                         final cubit =
                             context.read<AllLeadsCubitWithPagination>();
+                        _chatResolver.reset(); // عشان المحادثات الجديدة تظهر
 
                         setState(() {
                           _searchQuery = '';
@@ -3166,16 +3210,13 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                           if (phone.startsWith(
                                                             '+',
                                                           )) {
-                                                            // إذا كان الرقم يبدأ بـ + بالفعل، استخدمه كما هو
                                                             formatted = phone;
                                                           } else if (phone
                                                               .startsWith(
                                                                 '0',
                                                               )) {
-                                                            // إذا كان يبدأ بـ 0، استخدمه كما هو
                                                             formatted = phone;
                                                           } else {
-                                                            // إذا لم يبدأ بـ 0 أو +، أضف +
                                                             formatted =
                                                                 '+$phone';
                                                           }
@@ -3183,15 +3224,49 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                             formatted,
                                                           );
                                                         },
-                                                        child: Text(
-                                                          lead.phone ?? 'N/A',
-                                                          style: TextStyle(
-                                                            fontSize:
-                                                                (16 * tabletFontScale)
-                                                                    .sp,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                          ),
+                                                        child: ValueListenableBuilder<
+                                                          int
+                                                        >(
+                                                          valueListenable:
+                                                              _chatResolver
+                                                                  .version,
+                                                          builder: (
+                                                            _,
+                                                            __,
+                                                            ___,
+                                                          ) {
+                                                            final hasChat =
+                                                                _chatResolver
+                                                                    .conversationFor(
+                                                                      lead.id ??
+                                                                          '',
+                                                                    ) !=
+                                                                null;
+                                                            return FittedBox(
+                                                              fit:
+                                                                  BoxFit
+                                                                      .scaleDown, // شبكة أمان لو لسه ضاق
+                                                              alignment:
+                                                                  AlignmentDirectional
+                                                                      .centerStart,
+                                                              child: Text(
+                                                                lead.phone ??
+                                                                    'N/A',
+                                                                maxLines: 1,
+                                                                style: TextStyle(
+                                                                  fontSize:
+                                                                      ((hasChat
+                                                                                  ? 13
+                                                                                  : 16) *
+                                                                              tabletFontScale)
+                                                                          .sp,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                ),
+                                                              ),
+                                                            );
+                                                          },
                                                         ),
                                                       ),
                                                     ),
@@ -3260,7 +3335,6 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                             ),
                                                           ),
                                                         ),
-
                                                         SizedBox(
                                                           width:
                                                               (8 * tabletWidthScale)
@@ -3500,6 +3574,23 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                                       .sp,
                                                             ),
                                                           ),
+                                                        ),
+                                                        LeadChatButton(
+                                                          resolver:
+                                                              _chatResolver,
+                                                          leadId: lead.id ?? '',
+                                                          size:
+                                                              (46 * tabletWidthScale)
+                                                                  .w,
+                                                          iconSize:
+                                                              (22 * tabletFontScale)
+                                                                  .sp,
+                                                          leftGap:
+                                                              (8 * tabletWidthScale)
+                                                                  .w,
+                                                          onReturn:
+                                                              _waUnread
+                                                                  .refresh, // يحدّث بادج الـ FAB لما ترجع من الشات
                                                         ),
                                                       ],
                                                     ),

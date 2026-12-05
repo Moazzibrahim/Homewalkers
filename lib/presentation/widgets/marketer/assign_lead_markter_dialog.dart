@@ -7,6 +7,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/data/models/all_sales_model.dart';
 import 'package:homewalkers_app/data/models/leads_model.dart';
 import 'package:homewalkers_app/data/models/stages_models.dart';
+import 'package:homewalkers_app/presentation/screens/lead_insights_widget.dart';
 import 'package:homewalkers_app/presentation/viewModels/get_all_users/cubit/get_all_users_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/assign_lead/assign_lead_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/assign_lead/assign_lead_state.dart';
@@ -55,6 +56,7 @@ class _AssignLeadMarkterDialogState extends State<AssignLeadMarkterDialog> {
   String? selectedstagename;
   bool isTeamLeaderAssign = false;
   bool resetCreationDate = false;
+  DateTime? resetCreationDateAt;
 
   // ─── NEW: single source of truth for the list ─────────────────
   // salesOnly   = full filtered-by-role list (rebuilt on BlocBuilder)
@@ -107,7 +109,9 @@ class _AssignLeadMarkterDialogState extends State<AssignLeadMarkterDialog> {
           }
         } else {
           // بعد
-          if ((user.role == "Sales" || user.role == "Manager" || user.role == "Team Leader") &&
+          if ((user.role == "Sales" ||
+                  user.role == "Manager" ||
+                  user.role == "Team Leader") &&
               !(sale.name?.toLowerCase().startsWith("default") ?? false)) {
             uniqueSalesMap[sale.id!] = sale;
           }
@@ -445,9 +449,28 @@ class _AssignLeadMarkterDialogState extends State<AssignLeadMarkterDialog> {
                       label: 'Reset Creation Date',
                       value: resetCreationDate,
                       onChanged:
-                          (val) =>
-                              setState(() => resetCreationDate = val ?? false),
+                          (val) => setState(() {
+                            resetCreationDate = val ?? false;
+                            resetCreationDateAt = null; // يرجع "Now"
+                          }),
                     ),
+                    if (resetCreationDate) ...[
+                      SizedBox(height: 8.h),
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16.w,
+                          vertical: 4.h,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        child: CreationDateChooser(
+                          onChanged: (v) => resetCreationDateAt = v,
+                        ),
+                      ),
+                    ],
 
                     SizedBox(height: 16.h),
 
@@ -748,72 +771,73 @@ class _AssignLeadMarkterDialogState extends State<AssignLeadMarkterDialog> {
   }
 
   Widget _buildSalesTile({
-  required SalesData sale,
-  required String userId,
-  required bool isSelected,
-  required Color primary,
-  required void Function(bool?) onChanged,
-}) {
-  final roleLower = sale.userlog?.role?.toLowerCase() ?? '';
-  final isTeamLeader = roleLower == 'team leader';
-  final roleColor =
-      isTeamLeader ? Colors.orange.shade700 : Colors.grey.shade500;
+    required SalesData sale,
+    required String userId,
+    required bool isSelected,
+    required Color primary,
+    required void Function(bool?) onChanged,
+  }) {
+    final roleLower = sale.userlog?.role?.toLowerCase() ?? '';
+    final isTeamLeader = roleLower == 'team leader';
+    final roleColor =
+        isTeamLeader ? Colors.orange.shade700 : Colors.grey.shade500;
 
-  return Container(
-    margin: EdgeInsets.only(bottom: 6.h),
-    decoration: BoxDecoration(
-      color: isSelected ? primary.withOpacity(0.05) : Colors.white,
-      borderRadius: BorderRadius.circular(12.r),
-      border:
-          isSelected
-              ? Border.all(color: primary.withOpacity(0.3))
-              : Border.all(color: Colors.transparent),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withOpacity(0.04),
-          blurRadius: 6,
-          offset: const Offset(0, 2),
-        ),
-      ],
-    ),
-    child: ListTile(
-      contentPadding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
-      leading: _buildAvatar(
-        isTeamLeaderAssign ? 'Team ${sale.name}' : sale.name ?? '?',
+    return Container(
+      margin: EdgeInsets.only(bottom: 6.h),
+      decoration: BoxDecoration(
+        color: isSelected ? primary.withOpacity(0.05) : Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        border:
+            isSelected
+                ? Border.all(color: primary.withOpacity(0.3))
+                : Border.all(color: Colors.transparent),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      title: Text(
-        isTeamLeaderAssign ? 'Team: ${sale.name}' : sale.name ?? '',
-        style: TextStyle(
-          fontWeight: FontWeight.w600,
-          fontSize: 14.sp,
-          color: Colors.black87,
+      child: ListTile(
+        contentPadding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
+        leading: _buildAvatar(
+          isTeamLeaderAssign ? 'Team ${sale.name}' : sale.name ?? '?',
+        ),
+        title: Text(
+          isTeamLeaderAssign ? 'Team: ${sale.name}' : sale.name ?? '',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 14.sp,
+            color: Colors.black87,
+          ),
+        ),
+        // ✅ الـ subtitle (الـ role) يظهر بس في تبويب Salesman، مش في Team Leader
+        subtitle:
+            isTeamLeaderAssign
+                ? null
+                : Text(
+                  sale.userlog?.role?.toUpperCase() ?? '',
+                  style: TextStyle(
+                    color: roleColor,
+                    fontSize: 11.sp,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+        trailing: Checkbox(
+          activeColor: primary,
+          value: isSelected,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(4.r),
+          ),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          onChanged: onChanged,
         ),
       ),
-      // ✅ الـ subtitle (الـ role) يظهر بس في تبويب Salesman، مش في Team Leader
-      subtitle: isTeamLeaderAssign
-          ? null
-          : Text(
-              sale.userlog?.role?.toUpperCase() ?? '',
-              style: TextStyle(
-                color: roleColor,
-                fontSize: 11.sp,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.5,
-              ),
-            ),
-      trailing: Checkbox(
-        activeColor: primary,
-        value: isSelected,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(4.r),
-        ),
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
-        onChanged: onChanged,
-      ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildToggleTile({
     required Color primary,
@@ -996,6 +1020,7 @@ class _AssignLeadMarkterDialogState extends State<AssignLeadMarkterDialog> {
                                 : stageToSend,
                         assigntype: isTeamLeaderAssign,
                         resetcreationdate: resetCreationDate,
+                        resetcreationdateAt: resetCreationDateAt, // 🆕
                         hidesalesnameonleadcomments:
                             hideSalesNameOnLeadComments,
                       );

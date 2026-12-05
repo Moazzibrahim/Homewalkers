@@ -17,6 +17,8 @@ import 'package:homewalkers_app/presentation/screens/Admin/admin_trash_menu_scre
 import 'package:homewalkers_app/presentation/screens/Admin/sales_screen.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/stages_screen.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/users_screen.dart';
+import 'package:homewalkers_app/presentation/screens/activity/audit_logs.dart';
+import 'package:homewalkers_app/presentation/screens/activity/activity_screen.dart';
 import 'package:homewalkers_app/presentation/screens/cities_screen.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/area_screen.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/campaign_screen.dart';
@@ -106,8 +108,23 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
           );
         },
       ),
+      _MenuItem(
+        icon: Icons.access_time_filled,
+        label: 'activity Logs',
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder:
+                  (context) => BlocProvider(
+                    create: (_) => AuditLogsCubit(),
+                    child: const AuditLogsScreen(),
+                  ),
+            ),
+          );
+        },
+      ),
     ];
-
     // ── Operations items ──────────────────────────────────────────────────
     final List<_MenuItem> operationsItems = [
       _MenuItem(

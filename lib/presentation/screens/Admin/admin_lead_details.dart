@@ -12,6 +12,7 @@ import 'package:homewalkers_app/data/data_sources/get_all_sales_api_service.dart
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
 import 'package:homewalkers_app/data/models/assign_history_model.dart';
 import 'package:homewalkers_app/data/models/leadsAdminModelWithPagination.dart';
+import 'package:homewalkers_app/presentation/screens/lead_insights_widget.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_comments_screen.dart';
 import 'package:homewalkers_app/presentation/viewModels/All_leads_with_pagination/cubit/all_leads_cubit_with_pagination_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/All_leads_with_pagination/cubit/all_leads_cubit_with_pagination_state.dart';
@@ -238,6 +239,12 @@ class _SalesLeadsDetailsScreenState extends State<AdminLeadDetails> {
                       _buildInfoSection(isDark, primaryColor),
                       SizedBox(height: 16.h),
                       _buildAssignHistorySection(isDark, primaryColor),
+                      SizedBox(height: 16.h),
+                      LeadInsightsSection(
+                        leadId: widget.leedId,
+                        onChanged:
+                            (d) => setState(() => _displayedCreation = d),
+                      ),
                       SizedBox(height: 16.h),
 
                       // Last Comment Section
@@ -1247,6 +1254,16 @@ class _SalesLeadsDetailsScreenState extends State<AdminLeadDetails> {
   }
 
   bool _showMoreDetails = false;
+  DateTime? _displayedCreation;
+  String _creationDateText() {
+    if (_displayedCreation != null) {
+      return formatDateTimeToDubai(
+        _displayedCreation!.toUtc().toIso8601String(),
+      );
+    }
+    final s = widget.leadCreationDate;
+    return (s == null || s.isEmpty) ? '—' : formatDateTimeToDubai(s);
+  }
 
   Widget _buildInfoSection(bool isDark, Color primaryColor) {
     // أول بيانات تظهر
@@ -1324,10 +1341,11 @@ class _SalesLeadsDetailsScreenState extends State<AdminLeadDetails> {
           widget.campaignRedirectLink!,
         ),
 
+      // في _buildInfoSection بدل formatDateTimeToDubai(widget.leadCreationDate!)
       _buildInfoTile(
         Icons.calendar_today,
         "Creation Date",
-        formatDateTimeToDubai(widget.leadCreationDate!),
+        _creationDateText(),
       ),
 
       _buildInfoTile(

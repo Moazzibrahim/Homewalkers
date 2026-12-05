@@ -92,10 +92,7 @@ class AssignleadCubit extends Cubit<AssignState> {
         // ===== PUT (الراوت الجديد) =====
         final putUrl =
             '${Constants.baseUrl}/users/assign/simple/$leadId/$salesIdFromPrefs/$salesId';
-        final putBody = {
-          "clearHistory": clearhistory,
-          "stage": stageId,
-        };
+        final putBody = {"clearHistory": clearhistory, "stage": stageId};
 
         log("➡️ PUT URL: $putUrl");
         log("➡️ PUT BODY: $putBody");
@@ -283,6 +280,7 @@ class AssignleadCubit extends Cubit<AssignState> {
     String? stage,
     bool assigntype = false, // false = Salesman | true = Team Leader
     bool resetcreationdate = false, // false = show | true = hide
+    DateTime? resetcreationdateAt, // 🆕
     bool hidesalesnameonleadcomments = false,
   }) async {
     emit(AssignLoading());
@@ -312,6 +310,9 @@ class AssignleadCubit extends Cubit<AssignState> {
           // 🆕 NEW KEYS
           "assigntype": assigntype,
           "resetcreationdate": resetcreationdate,
+          if (resetcreationdate && resetcreationdateAt != null)
+            "resetcreationdateAt":
+                resetcreationdateAt.toUtc().toIso8601String(),
           "hidesalesnameonleadcomments": hidesalesnameonleadcomments,
         };
 

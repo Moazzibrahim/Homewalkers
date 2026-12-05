@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_extras_model.dart';
 import 'package:http/http.dart' as http;
 import 'dart:developer' as dev;
 import 'package:http_parser/http_parser.dart';
@@ -142,12 +143,14 @@ class WaChatApi {
   }
 
   /// salesId: '' = all | 'none' = unassigned (admin only) | sales id
+  /// view: '' = normal conversations | 'archived' | 'blocked'   (NEW)
   Future<WaConversationsPage> getConversations({
     int page = 1,
     int limit = 30,
     String q = '',
     bool unreadOnly = false,
     String salesId = '',
+    String view = '',
   }) async {
     final r = await _call(
       'GET',
@@ -158,6 +161,7 @@ class WaChatApi {
         'q': q.trim(),
         'unread': unreadOnly ? '1' : null,
         'salesId': salesId,
+        'view': view,
       },
     );
     return WaConversationsPage.fromJson(Map<String, dynamic>.from(r));
@@ -371,15 +375,206 @@ class WaChatApi {
 
   // ---------------- Assign to sales (Admin / Manager / Team Leader) ----------------
 
-  /// Returns { assigned, already, noLead, notAllowed, salesName } — up to 500 conversations
+  /// Returns { created, createErrors, assigned, already, noLead, notAllowed, salesName } — up to 500 conversations
+  /// createMissing (NEW, default true): conversations without a lead get a lead created + assigned.
+  /// Use WaAssignResult.fromJson(result) if you prefer a typed object.
   Future<Map<String, dynamic>> assign(
     List<String> conversationIds,
-    String salesId,
-  ) async => Map<String, dynamic>.from(
+    String salesId, {
+    bool createMissing = true,
+  }) async => Map<String, dynamic>.from(
     await _call(
       'POST',
       '/assign',
-      body: {'conversationIds': conversationIds, 'salesId': salesId},
+      body: {
+        'conversationIds': conversationIds,
+        'salesId': salesId,
+        'createMissing': createMissing,
+      },
     ),
   );
+
+  // =====================================================================
+  //                          NEW (Dec 2026)
+  // =====================================================================
+
+  // ---------------- Archive / Block / Delete ----------------
+
+  /// archived=false -> unarchive. Returns the number of updated conversations.
+  Future<int> archive(
+    List<String> conversationIds, {
+    bool archived = true,
+  }) async {
+    final r = Map<String, dynamic>.from(
+      await _call(
+        'POST',
+        '/archive',
+        body: {'conversationIds': conversationIds, 'archived': archived},
+      ),
+    );
+    return (r['updated'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Admin / Manager. blocked=false -> unblock. Returns the number of updated conversations.
+  Future<int> block(List<String> conversationIds, {bool blocked = true}) async {
+    final r = Map<String, dynamic>.from(
+      await _call(
+        'POST',
+        '/block',
+        body: {'conversationIds': conversationIds, 'blocked': blocked},
+      ),
+    );
+    return (r['updated'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Admin / Manager. Permanent: removes the conversation + its messages (the lead stays).
+  /// Returns the number of deleted conversations.
+  Future<int> deleteConversations(List<String> conversationIds) async {
+    final r = Map<String, dynamic>.from(
+      await _call(
+        'POST',
+        '/delete',
+        body: {'conversationIds': conversationIds},
+      ),
+    );
+    return (r['deleted'] as num?)?.toInt() ?? 0;
+  }
+
+  // ---------------- Create lead from a conversation ----------------
+
+  /// Admin / Manager / Team Leader. Defaults (from the campaign the number came from) + dropdown lists.
+  Future<WaLeadOptions> getLeadOptions(String conversationId) async =>
+      WaLeadOptions.fromJson(
+        Map<String, dynamic>.from(
+          await _call('GET', '/conversations/$conversationId/lead-options'),
+        ),
+      );
+
+  /// Admin / Manager / Team Leader. Anything not sent takes the server default.
+  /// Returns the conversation after linking (it now has leadId + lead).
+  /// Errors: 400 already has a lead / missing data, 403 sales not in your team.
+  Future<WaConversation> createLead(
+    String conversationId, {
+    String? name,
+    String? project,
+    String? channel,
+    String? campaignId,
+    String? communicationway,
+    String? stage,
+    String? sales,
+  }) async {
+    String? v(String? s) => (s == null || s.isEmpty) ? null : s;
+    return WaConversation.fromJson(
+      Map<String, dynamic>.from(
+        await _call(
+          'POST',
+          '/conversations/$conversationId/create-lead',
+          body: {
+            if (v(name) != null) 'name': name,
+            if (v(project) != null) 'project': project,
+            if (v(channel) != null) 'channel': channel,
+            if (v(campaignId) != null) 'campaignId': campaignId,
+            if (v(communicationway) != null)
+              'communicationway': communicationway,
+            if (v(stage) != null) 'stage': stage,
+            if (v(sales) != null) 'sales': sales,
+          },
+        ),
+      ),
+    );
+  }
+
+  // ---------------- Leads page: which leads have a chat ----------------
+
+  /// Returns { leadId: conversationId } for the leads that have a chat (and the user may open).
+  /// A lead missing from the result has no chat. Call once per page of leads (max 500 ids per request).
+  Future<Map<String, String>> conversationsByLeads(List<String> leadIds) async {
+    final out = <String, String>{};
+    for (var i = 0; i < leadIds.length; i += 500) {
+      final end = i + 500 > leadIds.length ? leadIds.length : i + 500;
+      final r = await _call(
+        'POST',
+        '/by-leads',
+        body: {'leadIds': leadIds.sublist(i, end)},
+      );
+      dev.log(
+        'by-leads sent=${leadIds.sublist(i, end).take(3)} raw=$r (${r.runtimeType})',
+      );
+      if (r is Map) {
+        r.forEach((k, v) {
+          if (v != null) out[k.toString()] = v.toString();
+        });
+      }
+    }
+    return out;
+  }
+
+  // ---------------- Unsend / Blocked numbers (Admin / Manager) ----------------
+
+  /// list: 'unsend' (default) | 'blocked'
+  Future<WaNumbersPage> getNumbers({
+    String list = 'unsend',
+    String q = '',
+    int page = 1,
+    int limit = 50,
+  }) async => WaNumbersPage.fromJson(
+    Map<String, dynamic>.from(
+      await _call(
+        'GET',
+        '/numbers',
+        query: {'list': list, 'q': q.trim(), 'page': page, 'limit': limit},
+      ),
+    ),
+  );
+
+  /// Send phones (with country code) and/or conversationIds. Returns { added, already, total }.
+  Future<Map<String, dynamic>> addNumbers({
+    String list = 'unsend',
+    List<String> phones = const [],
+    List<String> conversationIds = const [],
+    String? note,
+  }) async => Map<String, dynamic>.from(
+    await _call(
+      'POST',
+      '/numbers',
+      body: {
+        'list': list,
+        if (phones.isNotEmpty) 'phones': phones,
+        if (conversationIds.isNotEmpty) 'conversationIds': conversationIds,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    ),
+  );
+
+  /// Remove by row ids and/or phones. Returns the number removed.
+  Future<int> removeNumbers({
+    String list = 'unsend',
+    List<String> ids = const [],
+    List<String> phones = const [],
+  }) async {
+    final r = Map<String, dynamic>.from(
+      await _call(
+        'POST',
+        '/numbers/remove',
+        body: {
+          'list': list,
+          if (ids.isNotEmpty) 'ids': ids,
+          if (phones.isNotEmpty) 'phones': phones,
+        },
+      ),
+    );
+    return (r['removed'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Last step of creating a campaign: how many of these numbers are in the Unsend list
+  Future<WaUnsendCheck> checkUnsend(List<String> numbers) async =>
+      WaUnsendCheck.fromJson(
+        Map<String, dynamic>.from(
+          await _call(
+            'POST',
+            '/numbers/check-unsend',
+            body: {'numbers': numbers},
+          ),
+        ),
+      );
 }
