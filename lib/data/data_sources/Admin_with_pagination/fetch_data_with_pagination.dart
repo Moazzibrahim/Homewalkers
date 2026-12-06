@@ -27,6 +27,8 @@ class LeadsApiServiceWithQuery {
     List<String>? addedByIds,
     List<String>? assignedFromIds,
     List<String>? assignedToIds,
+    List<String>?
+    movedFromSalesIds, // NEW: leads that were with these sales and moved to another one
 
     DateTime? stageDateFrom,
     DateTime? stageDateTo,
@@ -69,6 +71,7 @@ class LeadsApiServiceWithQuery {
           (addedByIds != null && addedByIds.isNotEmpty) ||
           (assignedFromIds != null && assignedFromIds.isNotEmpty) ||
           (assignedToIds != null && assignedToIds.isNotEmpty) ||
+          (movedFromSalesIds != null && movedFromSalesIds.isNotEmpty) || // NEW
           creationDateFrom != null ||
           creationDateTo != null ||
           lastStageUpdateFrom != null ||
@@ -125,6 +128,9 @@ class LeadsApiServiceWithQuery {
 
       if (assignedToIds != null && assignedToIds.isNotEmpty) {
         queryParams["assignedTo"] = assignedToIds.join(",");
+      }
+      if (movedFromSalesIds != null && movedFromSalesIds.isNotEmpty) {
+        queryParams["movedFromSales"] = movedFromSalesIds.join(",");
       }
 
       if (ignoreDuplicate != null) {

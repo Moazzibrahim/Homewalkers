@@ -166,6 +166,13 @@ class LeadDataWithPagination {
   Stage? stage;
   DateTime? last_stage_date_updated;
   LastComment? lastComment;
+  // in the lead model
+  final DateTime?
+  lastResetCreationDate; // DateTime.tryParse(json['lastResetCreationDate']?.toString() ?? '')
+  final List<dynamic>
+  creationDateResets; // json['creationDateResets'] as List? ?? []
+
+  DateTime? get displayCreatedAt => lastResetCreationDate ?? createdAt;
 
   LeadDataWithPagination({
     this.id,
@@ -224,6 +231,8 @@ class LeadDataWithPagination {
     this.stage,
     this.last_stage_date_updated,
     this.lastComment,
+    this.lastResetCreationDate,
+    this.creationDateResets = const [],
   });
 
   factory LeadDataWithPagination.fromJson(

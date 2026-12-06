@@ -1,5 +1,5 @@
 // marketer_lead_details_screen.dart
-// ignore_for_file: unused_local_variable, use_build_context_synchronously, must_be_immutable, non_constant_identifier_names, avoid_print, unnecessary_to_list_in_spreads, deprecated_member_use, unnecessary_null_comparison
+// ignore_for_file: unused_local_variable, use_build_context_synchronously, must_be_immutable, non_constant_identifier_names, avoid_print, unnecessary_to_list_in_spreads, deprecated_member_use, unnecessary_null_comparison, unnecessary_cast
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -10,6 +10,7 @@ import 'package:homewalkers_app/data/data_sources/get_all_lead_comments.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_sales_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
 import 'package:homewalkers_app/data/models/assign_history_model.dart';
+import 'package:homewalkers_app/presentation/screens/lead_insights_widget.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_comments_screen.dart';
 import 'package:homewalkers_app/presentation/viewModels/All_leads_with_pagination/cubit/all_leads_cubit_with_pagination_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/All_leads_with_pagination/cubit/all_leads_cubit_with_pagination_state.dart';
@@ -130,6 +131,18 @@ class _SalesLeadsDetailsScreenState extends State<MarketerLeadDetailsScreen> {
   bool _showMoreDetails = false;
   bool _showAssignHistory = false;
 
+  // ✅ تاريخ الإنشاء المعروض (بيتحدث بعد الـ Reset)
+  DateTime? _displayedCreation;
+  String _creationDateText() {
+    if (_displayedCreation != null) {
+      return formatDateTimeToDubai(
+        _displayedCreation!.toUtc().toIso8601String(),
+      );
+    }
+    final s = widget.leadCreationDate;
+    return (s == null || s.isEmpty) ? '—' : formatDateTimeToDubai(s);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -233,6 +246,13 @@ class _SalesLeadsDetailsScreenState extends State<MarketerLeadDetailsScreen> {
                       _buildInfoSection(isDark, primaryColor),
                       SizedBox(height: 16.h),
                       _buildAssignHistorySection(isDark, primaryColor),
+                      SizedBox(height: 16.h),
+                      // ✅ Response time + تاريخ الإنشاء (3.1) — بعد الـ Reset بيتحدث تاريخ الإنشاء في Lead Information
+                      LeadInsightsSection(
+                        leadId: widget.leedId,
+                        onChanged:
+                            (d) => setState(() => _displayedCreation = d),
+                      ),
                       SizedBox(height: 16.h),
                       // Last Comment Section (Admin Style)
                       _buildLastCommentSection(isDark, primaryColor),
@@ -1181,7 +1201,7 @@ class _SalesLeadsDetailsScreenState extends State<MarketerLeadDetailsScreen> {
       _buildInfoTile(
         Icons.calendar_today,
         "Creation Date",
-        formatDateTimeToDubai(widget.leadCreationDate!),
+        _creationDateText(),
       ),
       _buildInfoTile(
         Icons.format_list_numbered,

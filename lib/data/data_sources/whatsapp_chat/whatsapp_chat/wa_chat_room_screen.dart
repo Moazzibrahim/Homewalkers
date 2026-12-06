@@ -7,6 +7,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'wa_api.dart';
+import 'wa_create_lead_sheet.dart';
 import 'wa_models.dart';
 import 'wa_room_cubit.dart';
 
@@ -94,22 +95,39 @@ class _DoodlePainter extends CustomPainter {
 class WhatsAppChatRoomScreen extends StatelessWidget {
   final WaConversation conversation;
   final bool canTemplate;
+
+  /// Admin / Manager / Team Leader: show "Create lead" when the conversation has no lead
+  final bool canCreateLead;
+
+  /// Called after a lead was created (so the inbox list can refresh that row)
+  final void Function(WaConversation)? onConversationChanged;
   const WhatsAppChatRoomScreen({
     super.key,
     required this.conversation,
     this.canTemplate = false,
+    this.canCreateLead = false,
+    this.onConversationChanged,
   });
 
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) => WaRoomCubit(WaChatApi(), conversation)..load(),
-    child: _RoomView(canTemplate: canTemplate),
+    child: _RoomView(
+      canTemplate: canTemplate,
+      canCreateLead: canCreateLead,
+      onConversationChanged: onConversationChanged,
+    ),
   );
 }
 
 class _RoomView extends StatefulWidget {
-  final bool canTemplate;
-  const _RoomView({required this.canTemplate});
+  final bool canTemplate, canCreateLead;
+  final void Function(WaConversation)? onConversationChanged;
+  const _RoomView({
+    required this.canTemplate,
+    required this.canCreateLead,
+    this.onConversationChanged,
+  });
   @override
   State<_RoomView> createState() => _RoomViewState();
 }
@@ -150,6 +168,15 @@ class _RoomViewState extends State<_RoomView> {
     final path = r.firstOrNull?.path; // null if the picker was cancelled
     if (path == null || !mounted) return;
     await context.read<WaRoomCubit>().sendFile(path);
+  }
+
+  Future<void> _createLead(BuildContext ctx) async {
+    final c = await showWaCreateLeadSheet(ctx);
+    if (c == null || !mounted) return;
+    widget.onConversationChanged?.call(c);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Lead created')));
   }
 
   void _openTemplates() {
@@ -208,10 +235,42 @@ class _RoomViewState extends State<_RoomView> {
                 ),
               ],
             ),
+            actions: [
+              if (widget.canCreateLead && lead == null)
+                IconButton(
+                  tooltip: 'Create lead',
+                  icon: const Icon(Icons.person_add_alt_1_outlined),
+                  onPressed: () => _createLead(ctx),
+                ),
+            ],
           ),
           body: _ChatBackground(
             child: Column(
               children: [
+                // No lead linked yet -> offer to create one
+                if (lead == null && widget.canCreateLead && !s.loading)
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12.w,
+                      vertical: 4.h,
+                    ),
+                    color: Colors.orange.withOpacity(.12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'This number has no lead yet',
+                            style: TextStyle(fontSize: 12.sp),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _createLead(ctx),
+                          child: const Text('Create lead'),
+                        ),
+                      ],
+                    ),
+                  ),
                 // Lead tags (sales · project · stage)
                 if (lead != null)
                   Container(

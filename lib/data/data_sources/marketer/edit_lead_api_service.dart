@@ -165,7 +165,13 @@ class EditLeadApiService {
     required String userId,
     bool? assign,
   }) async {
-    final url = Uri.parse('$baseUrl/$userId');
+    // ✅ 3.5: الاستلام (assign=false) لازم يروح على endpoint الاستلام عشان السيرفر يسجل وقت الاستلام
+    // أي قيمة تانية فاضلة على الراوت القديم زي ما كانت
+    final url =
+        assign == false
+            ? Uri.parse('$baseUrl/updateandreciveusertolead/$userId')
+            : Uri.parse('$baseUrl/$userId');
+    // ... باقي الدالة زي ما هي من غير أي تغيير (body + http.put + الـ prints)
     // بناء البودي فقط من القيم غير null وغير الفارغة
     Map<String, dynamic> body = {};
     final prefs = await SharedPreferences.getInstance();

@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
+import 'package:homewalkers_app/core/utils/permissions.dart';
 import 'package:homewalkers_app/data/data_sources/Admin_with_pagination/fetch_data_with_pagination.dart';
 import 'package:homewalkers_app/data/data_sources/Data/crm_client_api.dart';
 import 'package:homewalkers_app/data/data_sources/dashboard_analytics_api.dart';
@@ -214,14 +215,83 @@ void _openLeads(
 
 // ───────────────────────── Screen ─────────────────────────
 
-class AnalyticsDashboardScreen extends StatelessWidget {
+class AnalyticsDashboardScreen extends StatefulWidget {
   const AnalyticsDashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) => DashboardCubit()..load(),
-    child: const _Body(),
-  );
+  State<AnalyticsDashboardScreen> createState() =>
+      _AnalyticsDashboardScreenState();
+}
+
+class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen> {
+  late final Future<AppPermissions> _perm = AppPermissions.load();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<AppPermissions>(
+      future: _perm,
+      builder: (context, snap) {
+        if (!snap.hasData) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final p = snap.data!;
+
+        // Admin / Manager → الداشبورد كامل
+        // (الـ cubit بيتعمل هنا بس، عشان overview و sales-board هيرجعوا 403 لغيرهم)
+        if (p.canSeeAnalytics) {
+          return BlocProvider(
+            create: (_) => DashboardCubit()..load(),
+            child: const _Body(),
+          );
+        }
+
+        // Marketer → كارت Response speed بس
+        if (p.canSeeResponseReport) return const _ResponseOnlyScreen();
+
+        // Team Leader / Sales / غير معروف
+        return const _NoAccessScreen();
+      },
+    );
+  }
+}
+
+class _ResponseOnlyScreen extends StatelessWidget {
+  const _ResponseOnlyScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = _isDark(context);
+    return Scaffold(
+      backgroundColor:
+          dark ? Constants.backgroundDarkmode : Constants.backgroundlightmode,
+      appBar: CustomAppBar(
+        title: 'Response speed',
+        onBack: () => Navigator.pop(context),
+      ),
+      // salesRows فاضية → زرار فلتر السيلز مش بيظهر (قايمة السيلز جاية من sales-board وهو للأدمن/المانجر بس)
+      body: ListView(
+        padding: EdgeInsets.all(14.r),
+        children: const [_ResponseSpeedCard()],
+      ),
+    );
+  }
+}
+
+class _NoAccessScreen extends StatelessWidget {
+  const _NoAccessScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: CustomAppBar(
+        title: 'Analytics',
+        onBack: () => Navigator.pop(context),
+      ),
+      body: const Center(child: Text("You don't have access to this page")),
+    );
+  }
 }
 
 class _Body extends StatelessWidget {

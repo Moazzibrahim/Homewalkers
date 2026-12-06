@@ -7,7 +7,6 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chat_room_screen.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_models.dart';
@@ -141,14 +140,13 @@ class LeadChatButton extends StatelessWidget {
                 width: size,
                 height: size,
                 decoration: BoxDecoration(
-                  color: Constants.mainlightmodecolor.withOpacity(
-                    0.1,
-                  ), // نفس الـ comment
+                  color: Color(0xffDCFCE7), // نفس خلفية الواتساب
+                  // نفس الـ comment
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.forum_outlined,
-                  color: Constants.mainlightmodecolor,
+                  color: Colors.green, // نفس لون أيقونة الواتساب
                   size: iconSize,
                 ),
               ),

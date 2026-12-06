@@ -81,8 +81,9 @@ class AddInMenuCubit extends Cubit<AddInMenuState> {
     String password,
     String confirmpassword,
     String role,
-    String image
-  ) async {
+    String? image, {
+    List<String>? channels,
+  }) async {
     emit(AddInMenuLoading());
     try {
       await _apiService.addUsers(
@@ -92,7 +93,8 @@ class AddInMenuCubit extends Cubit<AddInMenuState> {
         password,
         confirmpassword,
         role,
-        image
+        image,
+        channels: channels,
       );
       emit(AddInMenuSuccess(message: 'Added successfully'));
     } catch (e) {
@@ -119,7 +121,13 @@ class AddInMenuCubit extends Cubit<AddInMenuState> {
   ) async {
     emit(AddInMenuLoading());
     try {
-      await _apiService.addDProject(name, developerId, cityId, area, startprice);
+      await _apiService.addDProject(
+        name,
+        developerId,
+        cityId,
+        area,
+        startprice,
+      );
       emit(AddInMenuSuccess(message: 'Project added successfully'));
     } catch (e) {
       emit(AddInMenuError(message: 'Failed to add project: $e'));
@@ -494,7 +502,7 @@ class AddInMenuCubit extends Cubit<AddInMenuState> {
   Future<void> updateRegionStatus(String id, bool active, String region) async {
     emit(AddInMenuLoading());
     try {
-      await _updateApiService.updateRegionStatus(id, active,region);
+      await _updateApiService.updateRegionStatus(id, active, region);
       emit(AddInMenuSuccess(message: 'Status updated successfully'));
     } catch (e) {
       emit(AddInMenuError(message: 'Failed to update status: $e'));
@@ -531,10 +539,11 @@ class AddInMenuCubit extends Cubit<AddInMenuState> {
       emit(AddInMenuError(message: 'Failed to update: $e'));
     }
   }
-  Future<void> updateCityStatus(String cityId,bool active) async {
+
+  Future<void> updateCityStatus(String cityId, bool active) async {
     emit(AddInMenuLoading());
     try {
-      await _updateApiService.updateCityStatus(cityId,active);
+      await _updateApiService.updateCityStatus(cityId, active);
       emit(AddInMenuSuccess(message: 'city updated successfully'));
     } catch (e) {
       emit(AddInMenuError(message: 'Failed to update: $e'));

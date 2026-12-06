@@ -17,6 +17,7 @@ import 'package:homewalkers_app/data/data_sources/marketer/edit_lead_api_service
 import 'package:homewalkers_app/data/data_sources/projects_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
 import 'package:homewalkers_app/data/models/new_marketer_pagination_model.dart';
+import 'package:homewalkers_app/presentation/screens/lead_chat_button.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/marketer_lead_details_screen.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/marketier_tabs_screen.dart';
 import 'package:homewalkers_app/presentation/viewModels/Marketer/leads/cubit/edit_lead/edit_lead_cubit.dart';
@@ -131,10 +132,12 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
   final FocusNode _searchFocusNode = FocusNode();
   Timer? _searchDebounce;
   int _displayedLeadsCount = 0; // ✅ أضف ده
+  late final LeadChatResolver _chatResolver;
 
   @override
   void initState() {
     super.initState();
+    _chatResolver = LeadChatResolver(); // 👈 جديد
     _nameSearchController = TextEditingController();
     if (widget.stageName != null) {
       _selectedStageFilter = [widget.stageName!];
@@ -182,6 +185,7 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
     _searchDebounce?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _chatResolver.dispose(); // 👈 جديد
     super.dispose();
   }
 
@@ -1280,8 +1284,17 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                     if (leads.isEmpty && !cubit.isLoadingMore) {
                       return const Center(child: Text('No leads found.'));
                     }
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      _chatResolver.ensure(
+                        leads
+                            .map((l) => l.id ?? '')
+                            .where((id) => id.isNotEmpty),
+                      );
+                    });
                     return RefreshIndicator(
                       onRefresh: () async {
+                        _chatResolver.reset();
                         setState(() {
                           _searchQuery = '';
                           _nameSearchController.clear();
@@ -1901,7 +1914,6 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                               height:
                                                   (15 * tabletHeightScale).h,
                                             ),
-
                                             /// SALESMAN + CREATED
                                             Row(
                                               crossAxisAlignment:
@@ -2007,7 +2019,6 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                             SizedBox(
                                               height: (5 * tabletHeightScale).h,
                                             ),
-
                                             /// PHONE + ACTIONS
                                             Row(
                                               children: [
@@ -2029,15 +2040,42 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                                       }
                                                       makePhoneCall(formatted);
                                                     },
-                                                    child: Text(
-                                                      lead.phone ?? 'N/A',
-                                                      style: TextStyle(
-                                                        fontSize:
-                                                            (16 * tabletFontScale)
-                                                                .sp,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                      ),
+                                                    child: ValueListenableBuilder<
+                                                      int
+                                                    >(
+                                                      valueListenable:
+                                                          _chatResolver.version,
+                                                      builder: (_, __, ___) {
+                                                        final hasChat =
+                                                            _chatResolver
+                                                                .conversationFor(
+                                                                  lead.id ?? '',
+                                                                ) !=
+                                                            null;
+                                                        return FittedBox(
+                                                          fit:
+                                                              BoxFit
+                                                                  .scaleDown, // شبكة أمان لو لسه ضاق
+                                                          alignment:
+                                                              AlignmentDirectional
+                                                                  .centerStart,
+                                                          child: Text(
+                                                            lead.phone ?? 'N/A',
+                                                            maxLines: 1,
+                                                            style: TextStyle(
+                                                              fontSize:
+                                                                  ((hasChat
+                                                                              ? 12
+                                                                              : 16) *
+                                                                          tabletFontScale)
+                                                                      .sp,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                          ),
+                                                        );
+                                                      },
                                                     ),
                                                   ),
                                                 ),
@@ -2339,6 +2377,19 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                                                   .sp,
                                                         ),
                                                       ),
+                                                    ),
+                                                    LeadChatButton(
+                                                      resolver: _chatResolver,
+                                                      leadId: lead.id ?? '',
+                                                      size:
+                                                          (46 * tabletWidthScale)
+                                                              .w,
+                                                      iconSize:
+                                                          (22 * tabletFontScale)
+                                                              .sp,
+                                                      leftGap:
+                                                          (8 * tabletWidthScale)
+                                                              .w,
                                                     ),
                                                   ],
                                                 ),

@@ -14,9 +14,9 @@ import 'package:homewalkers_app/data/data_sources/get_channels_api_service.dart'
 import 'package:homewalkers_app/data/data_sources/marketer/edit_lead_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/projects_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
-import 'package:homewalkers_app/data/models/lead_comments_model.dart';
 import 'package:homewalkers_app/data/models/leads_model.dart';
 import 'package:homewalkers_app/data/models/manager_new/manager_leads_pagiantion_model.dart';
+import 'package:homewalkers_app/presentation/screens/lead_chat_button.dart';
 import 'package:homewalkers_app/presentation/screens/manager/leads_details_screen_manager.dart';
 import 'package:homewalkers_app/presentation/screens/manager/manager_dashboard_data_screen.dart';
 import 'package:homewalkers_app/presentation/screens/manager/tabs_screen_manager.dart';
@@ -87,9 +87,11 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
   late ResponsiveSalesValues _responsive;
   Timer? _debounce;
   bool _isFetchingMore = false;
+  late final LeadChatResolver _chatResolver;
 
   @override
   void initState() {
+    _chatResolver = LeadChatResolver(); // 👈
     super.initState();
     checkClearHistoryTime();
     checkIsClearHistory();
@@ -115,6 +117,7 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _chatResolver.dispose(); // 👈
     super.dispose();
   }
 
@@ -642,16 +645,31 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                                 }
                                 makePhoneCall(formatted);
                               },
-                              child: Text(
-                                lead.phone ?? 'N/A',
-                                style: TextStyle(
-                                  fontSize: 16.sp,
-                                  fontWeight: FontWeight.w700,
-                                  color:
-                                      isDark
-                                          ? Colors.white
-                                          : const Color(0xff111827),
-                                ),
+                              child: ValueListenableBuilder<int>(
+                                valueListenable: _chatResolver.version,
+                                builder: (_, __, ___) {
+                                  final hasChat =
+                                      _chatResolver.conversationFor(
+                                        lead.id ?? '',
+                                      ) !=
+                                      null;
+                                  return FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: Text(
+                                      lead.phone ?? 'N/A',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: (hasChat ? 12 : 16).sp,
+                                        fontWeight: FontWeight.w700,
+                                        color:
+                                            isDark
+                                                ? Colors.white
+                                                : const Color(0xff111827),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
                           ),
@@ -891,6 +909,13 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                                     size: 20.sp,
                                   ),
                                 ),
+                              ),
+                              LeadChatButton(
+                                resolver: _chatResolver,
+                                leadId: lead.id ?? '',
+                                size: 44.w,
+                                iconSize: 20.sp,
+                                leftGap: 10.w,
                               ),
                             ],
                           ),
@@ -1545,8 +1570,17 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                       if (leads.isEmpty) {
                         return const Center(child: Text('No leads found.'));
                       }
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted) return;
+                        _chatResolver.ensure(
+                          leads
+                              .map((l) => l.id ?? '')
+                              .where((id) => id.isNotEmpty),
+                        );
+                      });
                       return RefreshIndicator(
                         onRefresh: () async {
+                          _chatResolver.reset();
                           final cubit = context.read<GetManagerLeadsCubit>();
                           await cubit.getManagerLeadsPagination(
                             data: widget.data ?? false,
@@ -1630,37 +1664,6 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
           ),
           Expanded(child: Text(value, overflow: TextOverflow.ellipsis)),
         ],
-      ),
-    );
-  }
-}
-
-class _ActionIcon extends StatelessWidget {
-  final Widget icon;
-  const _ActionIcon({required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.10) : Colors.grey[100],
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: IconTheme(
-        data: IconThemeData(
-          size: 22,
-          color: isDark ? Colors.white : Constants.maincolor,
-        ),
-        child: icon,
       ),
     );
   }

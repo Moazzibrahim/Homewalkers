@@ -50,6 +50,8 @@ class WaPermissions {
               : (role == 'admin' || role == 'manager'),
     );
   }
+  bool get canManage =>
+      role.toLowerCase() == 'admin' || role.toLowerCase() == 'manager';
 }
 
 // ---------- Sales users (filter & assign): GET /inbox/sales ----------
@@ -127,6 +129,7 @@ class WaConversation {
   final DateTime? lastInboundAt, windowEndsAt;
   final bool windowOpen;
   final WaLead? lead;
+  final bool archived, blocked;
 
   const WaConversation({
     required this.id,
@@ -141,6 +144,8 @@ class WaConversation {
     this.lastInboundAt,
     this.windowEndsAt,
     this.lead,
+    this.archived = false, // NEW
+    this.blocked = false,
   });
 
   factory WaConversation.fromJson(Map<String, dynamic> j) => WaConversation(
@@ -159,6 +164,8 @@ class WaConversation {
     windowOpen: j['windowOpen'] == true,
     windowEndsAt: _d(j['windowEndsAt']),
     lead: _m(j['lead']) == null ? null : WaLead.fromJson(_m(j['lead'])!),
+    archived: j['archived'] == true, // NEW
+    blocked: j['blocked'] == true,
   );
 
   /// Display name: lead name, then WhatsApp name, then the phone number
@@ -189,6 +196,8 @@ class WaConversation {
     DateTime? lastInboundAt,
     bool? windowOpen,
     DateTime? windowEndsAt,
+    bool? archived, // NEW
+    bool? blocked,
     WaLead? lead,
   }) => WaConversation(
     id: id,
@@ -203,6 +212,8 @@ class WaConversation {
     lastInboundAt: lastInboundAt ?? this.lastInboundAt,
     windowEndsAt: windowEndsAt ?? this.windowEndsAt,
     lead: lead ?? this.lead,
+    archived: archived ?? this.archived, // NEW
+    blocked: blocked ?? this.blocked,
   );
 
   /// Socket events and /read do not return lead — keep the existing one

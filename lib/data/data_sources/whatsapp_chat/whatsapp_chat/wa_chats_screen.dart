@@ -10,6 +10,7 @@ import 'wa_api.dart';
 import 'wa_chat_room_screen.dart';
 import 'wa_inbox_cubit.dart';
 import 'wa_models.dart';
+import 'wa_numbers_screen.dart';
 
 class WaColors {
   // Light
@@ -58,6 +59,170 @@ class _ChatsViewState extends State<_ChatsView> {
   final _searchCtrl = TextEditingController();
   Timer? _debounce;
   String? _assignTo; // sales user selected for assignment
+
+  /// Block / delete / unsend-list: Admin & Manager only (Team Leader can assign but not block/delete)
+  bool _canManage(WaPermissions? p) {
+    final r = (p?.role ?? '').toLowerCase();
+    return r == 'admin' || r == 'manager';
+  }
+
+  Future<bool> _confirm(
+    BuildContext ctx,
+    String title,
+    String text, {
+    String action = 'Confirm',
+    bool danger = false,
+    IconData icon = Icons.help_outline,
+  }) async {
+    final dark = WaColors.isDark(ctx);
+    final color = danger ? Colors.red : WaColors.green;
+    final ok = await showDialog<bool>(
+      context: ctx,
+      builder:
+          (d) => Dialog(
+            backgroundColor: dark ? WaColors.headerDark : Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20.r),
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20.w, 22.h, 20.w, 16.h),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(12.r),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon, color: color, size: 28.sp),
+                  ),
+                  SizedBox(height: 14.h),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 17.sp,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      height: 1.35,
+                      color: dark ? Colors.white70 : Colors.black54,
+                    ),
+                  ),
+                  SizedBox(height: 20.h),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: Size.fromHeight(46.h),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14.r),
+                            ),
+                            side: BorderSide(
+                              color: dark ? Colors.white24 : Colors.black12,
+                            ),
+                            foregroundColor:
+                                dark ? Colors.white70 : Colors.black87,
+                          ),
+                          onPressed: () => Navigator.pop(d, false),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      SizedBox(width: 10.w),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: Size.fromHeight(46.h),
+                            backgroundColor: color,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14.r),
+                            ),
+                          ),
+                          onPressed: () => Navigator.pop(d, true),
+                          child: Text(action),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+    );
+    return ok == true;
+  }
+
+  void _toast(BuildContext ctx, String m) =>
+      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(m)));
+
+  Future<void> _archiveSelected(BuildContext ctx, WaInboxState s) async {
+    final cubit = ctx.read<WaInboxCubit>();
+    final un = s.view == 'archived';
+    final n = await cubit.archiveSelected(archived: !un);
+    if (n != null && ctx.mounted) {
+      _toast(
+        ctx,
+        un ? 'Unarchived $n conversation(s)' : 'Archived $n conversation(s)',
+      );
+    }
+  }
+
+  Future<void> _blockSelected(BuildContext ctx, WaInboxState s) async {
+    final cubit = ctx.read<WaInboxCubit>();
+    final un = s.view == 'blocked';
+    if (!un &&
+        !await _confirm(
+          ctx,
+          'Block numbers',
+          'Messages from ${s.selected.length} number(s) will be ignored: no new lead, no new conversation and no campaign questions.',
+          action: 'Block',
+          danger: true,
+          icon: Icons.block,
+        )) {
+      return;
+    }
+    final n = await cubit.blockSelected(blocked: !un);
+    if (n != null && ctx.mounted) {
+      _toast(ctx, un ? 'Unblocked $n number(s)' : 'Blocked $n number(s)');
+    }
+  }
+
+  Future<void> _deleteSelected(BuildContext ctx, WaInboxState s) async {
+    final cubit = ctx.read<WaInboxCubit>();
+    if (!await _confirm(
+      ctx,
+      'Delete conversations',
+      'Permanently delete ${s.selected.length} conversation(s) and their messages? The leads are not deleted.',
+      action: 'Delete',
+      danger: true,
+      icon: Icons.delete_outline,
+    )) {
+      return;
+    }
+    final n = await cubit.deleteSelected();
+    if (n != null && ctx.mounted) _toast(ctx, 'Deleted $n conversation(s)');
+  }
+
+  Future<void> _addSelectedToUnsend(BuildContext ctx, WaInboxState s) async {
+    final cubit = ctx.read<WaInboxCubit>();
+    final r = await cubit.addSelectedToNumbers(list: 'unsend');
+    if (r != null && ctx.mounted) {
+      final already =
+          (r['already'] ?? 0) != 0
+              ? ' · ${r['already']} already in the list'
+              : '';
+      _toast(ctx, 'Added ${r['added'] ?? 0} to Unsend$already');
+    }
+  }
 
   /// Bottom sheet فيه سيرش للسيلز — بيرجّع القيمة المختارة ('' = all | 'none' | salesId)
   /// Bottom sheet فيه سيرش — بيرجّع id المختار أو null لو اتقفل من غير اختيار
@@ -225,7 +390,10 @@ class _ChatsViewState extends State<_ChatsView> {
           backgroundColor: dark ? WaColors.bgDark : Colors.white,
           appBar: _appBar(ctx, s),
           body: _body(ctx, s),
-          bottomNavigationBar: s.selecting ? _assignBar(ctx, s) : null,
+          bottomNavigationBar:
+              (s.selecting && s.permissions?.canAssign == true)
+                  ? _assignBar(ctx, s)
+                  : null,
         );
       },
     );
@@ -248,8 +416,53 @@ class _ChatsViewState extends State<_ChatsView> {
         actions: [
           TextButton(
             onPressed: cubit.selectAll,
-            child: const Text('Select all'),
+            child: const Text(
+              'Select all',
+              style: TextStyle(color: Colors.white),
+            ),
           ),
+          if (s.view != 'blocked')
+            IconButton(
+              tooltip: s.view == 'archived' ? 'Unarchive' : 'Archive',
+              icon: Icon(
+                s.view == 'archived'
+                    ? Icons.unarchive_outlined
+                    : Icons.archive_outlined,
+              ),
+              onPressed: s.assigning ? null : () => _archiveSelected(ctx, s),
+            ),
+          if (_canManage(s.permissions))
+            PopupMenuButton<String>(
+              enabled: !s.assigning,
+              onSelected: (v) {
+                switch (v) {
+                  case 'block':
+                    _blockSelected(ctx, s);
+                  case 'unsend':
+                    _addSelectedToUnsend(ctx, s);
+                  case 'delete':
+                    _deleteSelected(ctx, s);
+                }
+              },
+              itemBuilder:
+                  (_) => [
+                    PopupMenuItem(
+                      value: 'block',
+                      child: Text(s.view == 'blocked' ? 'Unblock' : 'Block'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'unsend',
+                      child: Text('Add to Unsend list'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text(
+                        'Delete',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  ],
+            ),
         ],
       );
     }
@@ -263,6 +476,25 @@ class _ChatsViewState extends State<_ChatsView> {
           icon: const Icon(Icons.refresh),
           onPressed: () => cubit.load(silent: true),
         ),
+        if (_canManage(s.permissions))
+          PopupMenuButton<String>(
+            onSelected: (v) {
+              Navigator.push(
+                ctx,
+                MaterialPageRoute(
+                  builder: (_) => WaNumbersScreen(initialList: v),
+                ),
+              );
+            },
+            itemBuilder:
+                (_) => const [
+                  PopupMenuItem(value: 'unsend', child: Text('Unsend numbers')),
+                  PopupMenuItem(
+                    value: 'blocked',
+                    child: Text('Blocked numbers'),
+                  ),
+                ],
+          ),
       ],
     );
   }
@@ -314,6 +546,31 @@ class _ChatsViewState extends State<_ChatsView> {
                 borderSide: BorderSide.none,
               ),
             ),
+          ),
+        ),
+        // --- View: Chats / Archived / Blocked ---
+        Padding(
+          padding: EdgeInsets.fromLTRB(12.w, 0, 12.w, 2.h),
+          child: Row(
+            children: [
+              _chip(ctx, 'Chats', s.view == '', () => cubit.setView('')),
+              SizedBox(width: 6.w),
+              _chip(
+                ctx,
+                'Archived',
+                s.view == 'archived',
+                () => cubit.setView('archived'),
+              ),
+              if (_canManage(perms)) ...[
+                SizedBox(width: 6.w),
+                _chip(
+                  ctx,
+                  'Blocked',
+                  s.view == 'blocked',
+                  () => cubit.setView('blocked'),
+                ),
+              ],
+            ],
           ),
         ),
         // --- All / Unread filter + sales filter (only for roles with canFilter) ---
@@ -414,7 +671,11 @@ class _ChatsViewState extends State<_ChatsView> {
                         SizedBox(height: 120.h),
                         Center(
                           child: Text(
-                            'No conversations',
+                            s.view == 'archived'
+                                ? 'No archived conversations'
+                                : s.view == 'blocked'
+                                ? 'No blocked conversations'
+                                : 'No conversations',
                             style: TextStyle(
                               fontSize: 14.sp,
                               color: Colors.grey,
@@ -451,11 +712,8 @@ class _ChatsViewState extends State<_ChatsView> {
                           c: c,
                           selecting: s.selecting,
                           selected: s.selected.contains(c.id),
-                          // assignment only for roles with canAssign
-                          onLongPress:
-                              perms?.canAssign == true
-                                  ? () => cubit.toggleSelect(c.id)
-                                  : null,
+                          // multi-select: archive for everyone, assign / block / delete by role
+                          onLongPress: () => cubit.toggleSelect(c.id),
                           onTap: () {
                             if (s.selecting) {
                               cubit.toggleSelect(c.id);
@@ -468,6 +726,10 @@ class _ChatsViewState extends State<_ChatsView> {
                                       (_) => WhatsAppChatRoomScreen(
                                         conversation: c,
                                         canTemplate: perms?.canTemplate == true,
+                                        // Admin / Manager / Team Leader
+                                        canCreateLead: perms?.canAssign == true,
+                                        onConversationChanged:
+                                            cubit.patchConversation,
                                       ),
                                 ),
                               );
@@ -511,89 +773,110 @@ class _ChatsViewState extends State<_ChatsView> {
 
   // ---------------- Assign bar ----------------
   Widget _assignBar(BuildContext ctx, WaInboxState s) {
-    final cubit = ctx.read<WaInboxCubit>();
-    return SafeArea(
-      child: Container(
-        padding: EdgeInsets.all(10.r),
-        decoration: BoxDecoration(
-          color: WaColors.isDark(ctx) ? WaColors.headerDark : Colors.white,
-          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(10.r),
-                onTap: () async {
-                  // نفس الشيت اللي فيه السيرش
-                  final picked = await _showSalesSheet(
-                    ctx,
-                    options: s.sales,
-                    selectedId: _assignTo,
-                  );
-                  if (picked != null) setState(() => _assignTo = picked);
-                },
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 10.w,
-                      vertical: 12.h,
+    final dark = WaColors.isDark(ctx);
+    final chosen =
+        _assignTo == null
+            ? null
+            : s.sales.where((x) => x.id == _assignTo).firstOrNull?.label;
+    return Container(
+      decoration: BoxDecoration(
+        color: dark ? WaColors.headerDark : Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black26,
+            blurRadius: 12,
+            offset: Offset(0, -2),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(14.w, 12.h, 14.w, 12.h),
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14.r),
+                  onTap: () async {
+                    final picked = await _showSalesSheet(
+                      ctx,
+                      options: s.sales,
+                      selectedId: _assignTo,
+                    );
+                    if (picked != null) setState(() => _assignTo = picked);
+                  },
+                  child: Container(
+                    height: 48.h,
+                    padding: EdgeInsets.symmetric(horizontal: 12.w),
+                    decoration: BoxDecoration(
+                      color: dark ? WaColors.inDark : const Color(0xFFF0F2F5),
+                      borderRadius: BorderRadius.circular(14.r),
                     ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10.r),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          // اسم السيلز المختار أو الـ hint
-                          _assignTo == null
-                              ? 'Choose sales'
-                              : s.sales
-                                  .firstWhere(
-                                    (x) => x.id == _assignTo,
-                                    orElse:
-                                        () => const WaSalesOption(
-                                          '',
-                                          'Choose sales',
-                                        ),
-                                  )
-                                  .label,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: _assignTo == null ? Colors.grey : null,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.person_outline,
+                          size: 20.sp,
+                          color: chosen == null ? Colors.grey : WaColors.green,
+                        ),
+                        SizedBox(width: 8.w),
+                        Expanded(
+                          child: Text(
+                            chosen ?? 'Choose sales',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              color: chosen == null ? Colors.grey : null,
+                              fontWeight:
+                                  chosen == null
+                                      ? FontWeight.normal
+                                      : FontWeight.w500,
+                            ),
                           ),
                         ),
-                      ),
-                      const Icon(Icons.arrow_drop_down),
-                    ],
+                        const Icon(
+                          Icons.keyboard_arrow_down,
+                          color: Colors.grey,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(width: 8.w),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: WaColors.green,
-                foregroundColor: Colors.white,
+              SizedBox(width: 10.w),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: Size(0, 48.h),
+                  padding: EdgeInsets.symmetric(horizontal: 18.w),
+                  backgroundColor: WaColors.green,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor:
+                      dark ? Colors.white12 : Colors.black12,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14.r),
+                  ),
+                ),
+                onPressed:
+                    (_assignTo == null || s.assigning)
+                        ? null
+                        : () => _confirmAssign(ctx, s),
+                icon:
+                    s.assigning
+                        ? SizedBox(
+                          width: 16.r,
+                          height: 16.r,
+                          child: const CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                        : const Icon(Icons.person_add_alt_1, size: 18),
+                label: Text('Assign (${s.selected.length})'),
               ),
-              // باقي الكود
-              onPressed:
-                  (_assignTo == null || s.assigning)
-                      ? null
-                      : () => _confirmAssign(ctx, s),
-              child:
-                  s.assigning
-                      ? SizedBox(
-                        width: 16.r,
-                        height: 16.r,
-                        child: const CircularProgressIndicator(strokeWidth: 2),
-                      )
-                      : Text('Assign (${s.selected.length})'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -602,31 +885,19 @@ class _ChatsViewState extends State<_ChatsView> {
   Future<void> _confirmAssign(BuildContext ctx, WaInboxState s) async {
     final cubit = ctx.read<WaInboxCubit>();
     final name = s.sales.firstWhere((x) => x.id == _assignTo).label;
-    final ok = await showDialog<bool>(
-      context: ctx,
-      builder:
-          (d) => AlertDialog(
-            title: const Text('Assign conversations'),
-            content: Text(
-              'Assign ${s.selected.length} conversation(s) (their leads) to $name?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(d, false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(d, true),
-                child: const Text('Assign'),
-              ),
-            ],
-          ),
+    final ok = await _confirm(
+      ctx,
+      'Assign conversations',
+      'Assign ${s.selected.length} conversation(s) (their leads) to $name?',
+      action: 'Assign',
+      icon: Icons.person_add_alt_1,
     );
-    if (ok != true) return;
+    if (!ok) return;
     final r = await cubit.assign(_assignTo!);
     if (r == null || !ctx.mounted) return;
     // assigned = moved · already = already theirs · noLead = no lead · notAllowed = out of scope
     final extra = [
+      if ((r['created'] ?? 0) != 0) '${r['created']} new lead(s) created',
       if ((r['already'] ?? 0) != 0) '${r['already']} already assigned',
       if ((r['noLead'] ?? 0) != 0) '${r['noLead']} without a lead',
       if ((r['notAllowed'] ?? 0) != 0) '${r['notAllowed']} not allowed',
@@ -638,7 +909,26 @@ class _ChatsViewState extends State<_ChatsView> {
         ),
       ),
     );
-    setState(() => _assignTo = null);
+    // up to 5 messages for numbers that could not get a lead (missing CRM defaults)
+    final errs =
+        (r['createErrors'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    if (errs.isNotEmpty) {
+      await showDialog<void>(
+        context: ctx,
+        builder:
+            (d) => AlertDialog(
+              title: const Text('Some leads could not be created'),
+              content: Text(errs.join('\n')),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(d),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+      );
+    }
+    if (mounted) setState(() => _assignTo = null);
   }
 }
 
@@ -801,6 +1091,16 @@ class _ConversationTile extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (c.archived || c.blocked) ...[
+                      SizedBox(height: 5.h),
+                      Wrap(
+                        spacing: 4.w,
+                        children: [
+                          if (c.archived) _Tag('Archived', Colors.orange),
+                          if (c.blocked) _Tag('Blocked', Colors.red),
+                        ],
+                      ),
+                    ],
                     if (lead != null) ...[
                       SizedBox(height: 5.h),
                       Wrap(

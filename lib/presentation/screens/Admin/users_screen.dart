@@ -384,9 +384,8 @@ class _UsersScreenState extends State<UsersScreen> {
                         // ── ترتيب حسب الرول: Admin > Manager > TeamLeader
                         // > Sales > Marketer > Accountant ────────────────
                         filtered.sort(
-                          (a, b) => _roleRank(a.role).compareTo(
-                            _roleRank(b.role),
-                          ),
+                          (a, b) =>
+                              _roleRank(a.role).compareTo(_roleRank(b.role)),
                         );
 
                         if (filtered.isEmpty) {
@@ -742,6 +741,7 @@ class _UsersScreenState extends State<UsersScreen> {
                 required String password,
                 required String passwordConfirm,
                 required String role,
+                List<String>? channels,
               }) {
                 context.read<AddInMenuCubit>().addUsers(
                   name,
@@ -750,7 +750,8 @@ class _UsersScreenState extends State<UsersScreen> {
                   password,
                   passwordConfirm,
                   role,
-                  imagePath!,
+                  imagePath, // no "!"
+                  channels: channels,
                 );
               },
             ),

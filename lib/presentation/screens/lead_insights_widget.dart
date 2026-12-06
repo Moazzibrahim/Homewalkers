@@ -1,5 +1,5 @@
 // lib/presentation/widgets/lead_insights_widgets.dart
-// ignore_for_file: deprecated_member_use, use_build_context_synchronously
+// ignore_for_file: deprecated_member_use, use_build_context_synchronously, unused_element_parameter
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -237,18 +237,95 @@ class _ResetCreationOptionState extends State<ResetCreationOption> {
 class LeadInsightsSection extends StatelessWidget {
   final String leadId;
   final ValueChanged<DateTime?>? onChanged;
-  const LeadInsightsSection({super.key, required this.leadId, this.onChanged});
+
+  /// ✅ للـ Sales / Team Leader / Manager: مايظهرش إن الليد اتعمله assign لحد تاني
+  /// (بيخفي التعيينات اللي movedOn=true + سجل الـ reset الأصلي)
+  final bool hideOtherAssignments;
+  const LeadInsightsSection({
+    super.key,
+    required this.leadId,
+    this.onChanged,
+    this.hideOtherAssignments = false,
+  });
 
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) => LeadInsightsCubit(leadId)..load(),
-    child: _View(onChanged: onChanged),
+    child: _View(
+      onChanged: onChanged,
+      hideOtherAssignments: hideOtherAssignments,
+    ),
   );
+}
+
+/// قايمة التعيينات: بتعرض أول [limit] بس، وزرار SHOW MORE / SHOW LESS للباقي
+class _AssignmentsList extends StatefulWidget {
+  final List<AssignmentResponse> items;
+  final Widget Function(AssignmentResponse) itemBuilder;
+  final int limit;
+  const _AssignmentsList({
+    required this.items,
+    required this.itemBuilder,
+    this.limit = 1,
+  });
+
+  @override
+  State<_AssignmentsList> createState() => _AssignmentsListState();
+}
+
+class _AssignmentsListState extends State<_AssignmentsList> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = _isDark(context);
+    final accent = _accent(dark);
+    final items = widget.items;
+    final hasMore = items.length > widget.limit;
+    final visible = (_expanded || !hasMore) ? items : items.take(widget.limit);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ...visible.map(widget.itemBuilder),
+        if (hasMore)
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            borderRadius: BorderRadius.circular(12.r),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 8.h),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _expanded
+                        ? 'SHOW LESS'
+                        : 'SHOW MORE (${items.length - widget.limit})',
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1,
+                      fontSize: 13.sp,
+                    ),
+                  ),
+                  SizedBox(width: 6.w),
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 300),
+                    child: Icon(Icons.keyboard_arrow_down, color: accent),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _View extends StatelessWidget {
   final ValueChanged<DateTime?>? onChanged;
-  const _View({this.onChanged});
+  final bool hideOtherAssignments;
+  const _View({this.onChanged, this.hideOtherAssignments = false});
 
   Widget _head(IconData icon, String title, bool dark) {
     final c = _accent(dark);
@@ -452,6 +529,11 @@ class _View extends StatelessWidget {
           );
         } else {
           final c = d.creation;
+          // التعيينات المعروضة: لو hideOtherAssignments نشيل اللي اتنقلت لسيلز تاني
+          final shownAssignments =
+              hideOtherAssignments
+                  ? d.assignments.where((a) => !a.movedOn).toList()
+                  : d.assignments;
           body = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -465,7 +547,7 @@ class _View extends StatelessWidget {
                   color: _text(dark),
                 ),
               ),
-              if (c.wasReset)
+              if (c.wasReset && !hideOtherAssignments)
                 Padding(
                   padding: EdgeInsets.only(top: 2.h),
                   child: Text(
@@ -503,13 +585,17 @@ class _View extends StatelessWidget {
               Divider(height: 28.h, color: _muted(dark).withOpacity(0.25)),
               _label('ASSIGNMENTS', dark),
               SizedBox(height: 8.h),
-              if (d.assignments.isEmpty)
+              if (shownAssignments.isEmpty)
                 Text(
                   'No assignments yet',
                   style: TextStyle(fontSize: 13.sp, color: _muted(dark)),
                 )
               else
-                ...d.assignments.map((a) => _assignment(a, dark)),
+                // ✅ أول تعيين بس، والباقي في View more (من غير سكرول)
+                _AssignmentsList(
+                  items: shownAssignments,
+                  itemBuilder: (a) => _assignment(a, dark),
+                ),
             ],
           );
         }

@@ -18,6 +18,9 @@ class WaInboxState {
   final String query;
   final String interest;
 
+  /// '' = normal conversations | 'archived' | 'blocked'
+  final String view;
+
   /// '' = all | 'none' = unassigned (admin) | sales id
   final String salesFilter;
   final Set<String> selected;
@@ -32,6 +35,7 @@ class WaInboxState {
     this.pages = 1,
     this.total = 0,
     this.interest = '',
+    this.view = '',
     this.loadingMore = false,
     this.assigning = false,
     this.unreadOnly = false,
@@ -60,6 +64,7 @@ class WaInboxState {
     String? error,
     bool clearError = false,
     String? interest,
+    String? view,
   }) => WaInboxState(
     status: status ?? this.status,
     permissions: permissions ?? this.permissions,
@@ -76,6 +81,7 @@ class WaInboxState {
     selected: selected ?? this.selected,
     error: clearError ? null : (error ?? this.error),
     interest: interest ?? this.interest,
+    view: view ?? this.view,
   );
 }
 
@@ -155,6 +161,7 @@ class WaInboxCubit extends Cubit<WaInboxState> {
         q: state.query,
         unreadOnly: state.unreadOnly,
         salesId: state.salesFilter,
+        view: state.view,
       );
       if (id != _req) return;
       emit(
@@ -200,6 +207,7 @@ class WaInboxCubit extends Cubit<WaInboxState> {
         q: state.query,
         unreadOnly: state.unreadOnly,
         salesId: state.salesFilter,
+        view: state.view,
       );
       if (id != _req) return;
       final known = state.conversations.map((c) => c.id).toSet();
@@ -251,6 +259,91 @@ class WaInboxCubit extends Cubit<WaInboxState> {
   );
 
   void clearSelection() => emit(state.copyWith(selected: <String>{}));
+
+  // ---------- View tabs: Chats / Archived / Blocked ----------
+  void setView(String v) {
+    if (v == state.view) return;
+    emit(
+      state.copyWith(
+        view: v,
+        conversations: const [],
+        selected: <String>{},
+        page: 1,
+        pages: 1,
+        total: 0,
+      ),
+    );
+    load(); // not silent -> shows the loader for the new tab
+  }
+
+  // ---------- Bulk actions on the selected conversations ----------
+  /// Returns the number of updated conversations, or null on failure (error is in state.error)
+  Future<int?> archiveSelected({bool archived = true}) =>
+      _bulk((ids) => _api.archive(ids, archived: archived));
+
+  /// Admin / Manager. blocked=false -> unblock
+  Future<int?> blockSelected({bool blocked = true}) =>
+      _bulk((ids) => _api.block(ids, blocked: blocked));
+
+  /// Admin / Manager. Permanent (the lead stays)
+  Future<int?> deleteSelected() =>
+      _bulk((ids) => _api.deleteConversations(ids));
+
+  Future<int?> _bulk(Future<int> Function(List<String> ids) op) async {
+    if (state.selected.isEmpty || state.assigning) return null;
+    final ids = state.selected.toList();
+    emit(state.copyWith(assigning: true));
+    try {
+      final n = await op(ids);
+      final gone = ids.toSet();
+      final left = state.total - n;
+      emit(
+        state.copyWith(
+          assigning: false,
+          selected: <String>{},
+          conversations:
+              state.conversations.where((c) => !gone.contains(c.id)).toList(),
+          total: left < 0 ? 0 : left,
+        ),
+      );
+      load(silent: true); // resync with the server
+      return n;
+    } on WaApiException catch (e) {
+      emit(state.copyWith(assigning: false, error: e.message));
+      return null;
+    }
+  }
+
+  /// Add the selected conversations' numbers to Unsend (or Blocked) list.
+  /// Returns { added, already, total } or null on failure
+  Future<Map<String, dynamic>?> addSelectedToNumbers({
+    String list = 'unsend',
+    String? note,
+  }) async {
+    if (state.selected.isEmpty || state.assigning) return null;
+    emit(state.copyWith(assigning: true));
+    try {
+      final r = await _api.addNumbers(
+        list: list,
+        conversationIds: state.selected.toList(),
+        note: note,
+      );
+      emit(state.copyWith(assigning: false, selected: <String>{}));
+      return r;
+    } on WaApiException catch (e) {
+      emit(state.copyWith(assigning: false, error: e.message));
+      return null;
+    }
+  }
+
+  /// Replace one conversation in the list (e.g. after a lead was created from the chat room)
+  void patchConversation(WaConversation c) {
+    final i = state.conversations.indexWhere((x) => x.id == c.id);
+    if (i < 0) return;
+    final list = [...state.conversations];
+    list[i] = c.withLeadFrom(list[i]);
+    emit(state.copyWith(conversations: list));
+  }
 
   /// Returns { assigned, already, noLead, notAllowed, salesName } or null on failure
   Future<Map<String, dynamic>?> assign(String salesId) async {

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_extras_model.dart';
+
 import 'wa_api.dart';
 import 'wa_models.dart';
 import 'wa_socket.dart';
@@ -38,18 +40,17 @@ class WaRoomState {
     List<WaTemplate>? templates,
     String? error,
     bool clearError = false,
-  }) =>
-      WaRoomState(
-        conversation: conversation ?? this.conversation,
-        messages: messages ?? this.messages,
-        loading: loading ?? this.loading,
-        loadingOlder: loadingOlder ?? this.loadingOlder,
-        hasMore: hasMore ?? this.hasMore,
-        sending: sending ?? this.sending,
-        templatesLoading: templatesLoading ?? this.templatesLoading,
-        templates: templates ?? this.templates,
-        error: clearError ? null : (error ?? this.error),
-      );
+  }) => WaRoomState(
+    conversation: conversation ?? this.conversation,
+    messages: messages ?? this.messages,
+    loading: loading ?? this.loading,
+    loadingOlder: loadingOlder ?? this.loadingOlder,
+    hasMore: hasMore ?? this.hasMore,
+    sending: sending ?? this.sending,
+    templatesLoading: templatesLoading ?? this.templatesLoading,
+    templates: templates ?? this.templates,
+    error: clearError ? null : (error ?? this.error),
+  );
 }
 
 class WaRoomCubit extends Cubit<WaRoomState> {
@@ -57,7 +58,7 @@ class WaRoomCubit extends Cubit<WaRoomState> {
   StreamSubscription? _upSub, _reSub;
 
   WaRoomCubit(this._api, WaConversation conversation)
-      : super(WaRoomState(conversation: conversation)) {
+    : super(WaRoomState(conversation: conversation)) {
     _upSub = WaSocketService.instance.updates.listen(_onUpdate);
     _reSub = WaSocketService.instance.resyncs.listen((_) => _syncLatest());
   }
@@ -69,8 +70,13 @@ class WaRoomCubit extends Cubit<WaRoomState> {
     emit(state.copyWith(loading: true, clearError: true));
     try {
       final page = await _api.getMessages(_id, limit: 50);
-      emit(state.copyWith(
-          loading: false, messages: page.rows, hasMore: page.hasMore));
+      emit(
+        state.copyWith(
+          loading: false,
+          messages: page.rows,
+          hasMore: page.hasMore,
+        ),
+      );
     } on WaApiException catch (e) {
       emit(state.copyWith(loading: false, error: e.message));
       return;
@@ -95,14 +101,22 @@ class WaRoomCubit extends Cubit<WaRoomState> {
     if (state.loadingOlder || !state.hasMore || state.messages.isEmpty) return;
     emit(state.copyWith(loadingOlder: true));
     try {
-      final page = await _api.getMessages(_id,
-          limit: 50, before: state.messages.first.at);
+      final page = await _api.getMessages(
+        _id,
+        limit: 50,
+        before: state.messages.first.at,
+      );
       var msgs = state.messages;
       for (final m in page.rows) {
         msgs = _upsert(msgs, m);
       }
-      emit(state.copyWith(
-          loadingOlder: false, messages: msgs, hasMore: page.hasMore));
+      emit(
+        state.copyWith(
+          loadingOlder: false,
+          messages: msgs,
+          hasMore: page.hasMore,
+        ),
+      );
     } on WaApiException catch (e) {
       emit(state.copyWith(loadingOlder: false, error: e.message));
     }
@@ -130,7 +144,9 @@ class WaRoomCubit extends Cubit<WaRoomState> {
     emit(state.copyWith(sending: true, clearError: true));
     try {
       final m = await _api.sendText(_id, t);
-      emit(state.copyWith(sending: false, messages: _upsert(state.messages, m)));
+      emit(
+        state.copyWith(sending: false, messages: _upsert(state.messages, m)),
+      );
       return true;
     } on WaApiException catch (e) {
       _fail(e);
@@ -144,12 +160,16 @@ class WaRoomCubit extends Cubit<WaRoomState> {
     emit(state.copyWith(sending: true, clearError: true));
     try {
       final up = await _api.upload(path);
-      final m = await _api.sendMedia(_id,
-          type: up.type,
-          url: up.url,
-          fileName: up.fileName,
-          caption: caption);
-      emit(state.copyWith(sending: false, messages: _upsert(state.messages, m)));
+      final m = await _api.sendMedia(
+        _id,
+        type: up.type,
+        url: up.url,
+        fileName: up.fileName,
+        caption: caption,
+      );
+      emit(
+        state.copyWith(sending: false, messages: _upsert(state.messages, m)),
+      );
       return true;
     } on WaApiException catch (e) {
       _fail(e);
@@ -188,13 +208,17 @@ class WaRoomCubit extends Cubit<WaRoomState> {
     if (state.sending) return false;
     emit(state.copyWith(sending: true, clearError: true));
     try {
-      final m = await _api.sendTemplate(_id,
-          name: t.name,
-          language: t.language,
-          bodyVars: bodyVars,
-          headerVars: headerVars,
-          mediaUrl: mediaUrl);
-      emit(state.copyWith(sending: false, messages: _upsert(state.messages, m)));
+      final m = await _api.sendTemplate(
+        _id,
+        name: t.name,
+        language: t.language,
+        bodyVars: bodyVars,
+        headerVars: headerVars,
+        mediaUrl: mediaUrl,
+      );
+      emit(
+        state.copyWith(sending: false, messages: _upsert(state.messages, m)),
+      );
       return true;
     } on WaApiException catch (e) {
       _fail(e);
@@ -202,13 +226,57 @@ class WaRoomCubit extends Cubit<WaRoomState> {
     }
   }
 
+  // ---------- Create a lead from this conversation (Admin / Manager / Team Leader) ----------
+  /// Defaults (from the campaign the number came from) + dropdown lists. Null on failure.
+  Future<WaLeadOptions?> loadLeadOptions() async {
+    try {
+      return await _api.getLeadOptions(_id);
+    } on WaApiException catch (e) {
+      emit(state.copyWith(error: e.message));
+      return null;
+    }
+  }
+
+  /// Returns the conversation after linking (now has leadId + lead), or null on failure
+  Future<WaConversation?> createLead({
+    String? name,
+    String? project,
+    String? channel,
+    String? campaignId,
+    String? communicationway,
+    String? stage,
+    String? sales,
+  }) async {
+    try {
+      final c = await _api.createLead(
+        _id,
+        name: name,
+        project: project,
+        channel: channel,
+        campaignId: campaignId,
+        communicationway: communicationway,
+        stage: stage,
+        sales: sales,
+      );
+      final merged = c.withLeadFrom(state.conversation);
+      emit(state.copyWith(conversation: merged));
+      return merged;
+    } on WaApiException catch (e) {
+      emit(
+        state.copyWith(error: e.message),
+      ); // 400 already has lead / missing data, 403 sales not in team
+      return null;
+    }
+  }
+
   void clearError() => emit(state.copyWith(clearError: true));
 
   void _fail(WaApiException e) {
     // Window closed -> disable typing and show the template button
-    final conv = e.windowClosed
-        ? state.conversation.copyWith(windowOpen: false)
-        : state.conversation;
+    final conv =
+        e.windowClosed
+            ? state.conversation.copyWith(windowOpen: false)
+            : state.conversation;
     emit(state.copyWith(sending: false, error: e.message, conversation: conv));
   }
 

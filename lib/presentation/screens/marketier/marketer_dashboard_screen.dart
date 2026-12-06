@@ -9,6 +9,7 @@ import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/core/constants/event_handler.dart';
 import 'package:homewalkers_app/data/data_sources/leads_api_service.dart';
 import 'package:homewalkers_app/data/models/marketer_dashboard_model.dart';
+import 'package:homewalkers_app/presentation/analytics_dashboard_screen.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/leads_marketier_screen.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/marketer_data_dashboard_screen.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_notifications_screen.dart';
@@ -541,6 +542,70 @@ class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
     );
   }
 
+  // ── Analytics Button ─────────────────────────
+  Widget _analyticsButton({
+    required bool isTabletDevice,
+    required double tabletScale,
+    required double tabletFontScale,
+    required double tabletWidthScale,
+    required double tabletHeightScale,
+  }) {
+    return InkWell(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AnalyticsDashboardScreen()),
+        );
+      },
+      borderRadius: BorderRadius.circular((12 * tabletScale).r),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal:
+              isTabletDevice
+                  ? (16 * tabletWidthScale).w
+                  : (12 * tabletWidthScale).w,
+          vertical:
+              isTabletDevice
+                  ? (12 * tabletHeightScale).h
+                  : (10 * tabletHeightScale).h,
+        ),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF003178), Color(0xFF0D47A1)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular((12 * tabletScale).r),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.analytics_rounded,
+              color: Colors.white,
+              size:
+                  isTabletDevice
+                      ? (18 * tabletFontScale).sp
+                      : (16 * tabletFontScale).sp,
+            ),
+            SizedBox(width: (6 * tabletWidthScale).w),
+            Text(
+              'Analytics',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize:
+                    isTabletDevice
+                        ? (15 * tabletFontScale).sp
+                        : (13 * tabletFontScale).sp,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ── Build ──────────────────────────────────────
   @override
   Widget build(BuildContext context) {
@@ -650,34 +715,46 @@ class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
                     SizedBox(height: (8 * tabletHeightScale).h),
                     const Divider(),
 
-                    // ── Row 2: Welcome + Name + Data Centre ─
+                    // ── Row 2: Welcome + Name + Analytics + Data Centre ─
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Welcome back',
-                              style: TextStyle(
-                                fontSize: (11 * tabletFontScale).sp,
-                                color: Colors.blueGrey,
-                                fontWeight: FontWeight.w400,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Welcome back',
+                                style: TextStyle(
+                                  fontSize: (11 * tabletFontScale).sp,
+                                  color: Colors.blueGrey,
+                                  fontWeight: FontWeight.w400,
+                                ),
                               ),
-                            ),
-                            Text(
-                              _userName,
-                              style: TextStyle(
-                                fontSize: (20 * tabletFontScale).sp,
-                                fontWeight: FontWeight.w800,
-                                color: const Color(0xFF1a2f5e),
-                                height: 1.15,
+                              Text(
+                                _userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: (14 * tabletFontScale).sp,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF1a2f5e),
+                                  height: 1.15,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                        const Spacer(),
+                        SizedBox(width: (8 * tabletWidthScale).w),
+                        _analyticsButton(
+                          isTabletDevice: isTabletDevice,
+                          tabletScale: tabletScale,
+                          tabletFontScale: tabletFontScale,
+                          tabletWidthScale: tabletWidthScale,
+                          tabletHeightScale: tabletHeightScale,
+                        ),
+                        SizedBox(width: (8 * tabletWidthScale).w),
                         _dataCentreButton(
                           isTabletDevice: isTabletDevice,
                           tabletScale: tabletScale,

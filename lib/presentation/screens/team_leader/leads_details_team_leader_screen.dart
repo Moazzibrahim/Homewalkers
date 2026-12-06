@@ -8,6 +8,7 @@ import 'package:homewalkers_app/data/data_sources/get_all_lead_comments.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_sales_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_comments_screen.dart';
+import 'package:homewalkers_app/presentation/screens/lead_insights_widget.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/add_comment/add_comment_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/get_all_sales/get_all_sales_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/leads_comments/leads_comments_cubit.dart';
@@ -326,6 +327,12 @@ class _SalesLeadsDetailsScreenState
                       _buildHeroHeaderCard(isDark, primaryColor),
                       SizedBox(height: 7.h),
                       _buildInfoSection(isDark, primaryColor),
+                      SizedBox(height: 16.h),
+                      // ✅ Response time + تاريخ الإنشاء (3.1) — من غير ما يبان أي assign لحد تاني
+                      LeadInsightsSection(
+                        leadId: widget.leedId,
+                        hideOtherAssignments: true,
+                      ),
                       SizedBox(height: 16.h),
                       _buildLastCommentSection(isDark, primaryColor),
                       SizedBox(height: 16.h),
@@ -1197,7 +1204,7 @@ class _SalesLeadsDetailsScreenState
                           SizedBox(width: 10.w),
                           Expanded(
                             child: Text(
-                              salesName ?? '', // ✅ بدل widget.leadName
+                              salesName, // ✅ بدل widget.leadName
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

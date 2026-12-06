@@ -1,5 +1,7 @@
 // filter_leads_dialog.dart
 
+// ignore_for_file: unused_field
+
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,6 +20,7 @@ import 'package:homewalkers_app/presentation/widgets/custom_text_field_widget.da
 
 class FilterDialog extends StatefulWidget {
   final List<String>? initialSalesIds;
+  final List<String>? initialMovedFromSalesIds; // NEW
   final List<String>? initialDeveloperIds;
   final List<String>? initialProjectIds;
   final List<String>? initialStageIds;
@@ -42,6 +45,7 @@ class FilterDialog extends StatefulWidget {
   const FilterDialog({
     super.key,
     this.initialSalesIds,
+    this.initialMovedFromSalesIds, // NEW
     this.initialDeveloperIds,
     this.initialProjectIds,
     this.initialStageIds,
@@ -138,6 +142,8 @@ class _FilterDialogState extends State<FilterDialog> {
   late DateTime? _originalOldStageStartDate;
   late DateTime? _originalOldStageEndDate;
   late String _originalSearchText;
+  List<String> _selectedMovedFromSalesIds = [];
+  late List<String> _originalMovedFromSalesIds;
 
   @override
   void initState() {
@@ -152,6 +158,10 @@ class _FilterDialogState extends State<FilterDialog> {
     _selectedChannelIds = widget.initialChannelIds ?? [];
     _selectedCommunicationWayIds = widget.initialCommunicationWayIds ?? [];
     _selectedCampaignIds = widget.initialCampaignIds ?? [];
+    _selectedMovedFromSalesIds = List.from(
+      widget.initialMovedFromSalesIds ?? [],
+    );
+    _originalMovedFromSalesIds = List.from(_selectedMovedFromSalesIds);
 
     // ✅ تهيئة القيم الأخرى
     _selectedAddedById = widget.initialAddedBy;
@@ -328,6 +338,7 @@ class _FilterDialogState extends State<FilterDialog> {
                         'lastCommentDateEnd': _originalLastCommentDateEnd,
                         'oldStageDateStart': _originalOldStageStartDate,
                         'oldStageDateEnd': _originalOldStageEndDate,
+                        'movedFromSalesIds': _originalMovedFromSalesIds,
                       });
                     },
                     padding: EdgeInsets.all((8 * tabletScale).r),
@@ -397,6 +408,50 @@ class _FilterDialogState extends State<FilterDialog> {
                   return const SizedBox();
                 },
               ),
+              SizedBox(height: (12 * tabletHeightScale).h),
+              // Moved From Sales (Multi Select + search)
+              BlocBuilder<SalesCubit, SalesState>(
+                builder: (context, state) {
+                  if (state is! SalesLoaded) return const SizedBox.shrink();
+                  final items =
+                      (state.salesData.data ?? [])
+                          .where((s) {
+                            final role = s.userlog?.role?.toLowerCase();
+                            return role == 'sales' ||
+                                role == 'team leader' ||
+                                role == 'manager';
+                          })
+                          .map(
+                            (e) => MultiSelectItem(
+                              id: e.id ?? '',
+                              name: e.name ?? '',
+                            ),
+                          )
+                          .toList();
+
+                  return Padding(
+                    padding: EdgeInsets.only(top: (12 * tabletHeightScale).h),
+                    child: MultiSelectDropdown(
+                      hint: "Moved From Sales (Multiple)",
+                      items: items,
+                      selectedIds: _selectedMovedFromSalesIds,
+                      // الأسماء بتتحسب من الـ ids عشان تظهر صح حتى لو الفلتر اتفتح تاني
+                      selectedNames:
+                          items
+                              .where(
+                                (i) =>
+                                    _selectedMovedFromSalesIds.contains(i.id),
+                              )
+                              .map((i) => i.name)
+                              .toList(),
+                      onSelectionChanged: (ids, names) {
+                        setState(() => _selectedMovedFromSalesIds = ids);
+                      },
+                    ),
+                  );
+                },
+              ),
+
               SizedBox(height: (12 * tabletHeightScale).h),
 
               // Developers Multi Select
@@ -971,6 +1026,7 @@ class _FilterDialogState extends State<FilterDialog> {
                           _selectedCommunicationWayNames = [];
                           _selectedCampaignIds = [];
                           _selectedCampaignNames = [];
+                          _selectedMovedFromSalesIds = [];
 
                           // Single select
                           _selectedAddedBy = null;
@@ -1011,6 +1067,7 @@ class _FilterDialogState extends State<FilterDialog> {
                           'lastCommentDateEnd': null,
                           'oldStageDateStart': null,
                           'oldStageDateEnd': null,
+                          'movedFromSalesIds': <String>[],
                         });
                       },
                       child: Text(
@@ -1127,6 +1184,7 @@ class _FilterDialogState extends State<FilterDialog> {
                           'lastCommentDateEnd': _lastCommentDateEnd,
                           'oldStageDateStart': _oldStageStartDate,
                           'oldStageDateEnd': _oldStageEndDate,
+                          'movedFromSalesIds': _selectedMovedFromSalesIds,
                         });
                       },
                       style: ElevatedButton.styleFrom(

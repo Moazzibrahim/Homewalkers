@@ -19,6 +19,7 @@ import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa
 import 'package:homewalkers_app/data/models/salesLeadsModelWithPagination.dart';
 import 'package:homewalkers_app/data/models/stages_models.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/meetingCommentsScreen.dart';
+import 'package:homewalkers_app/presentation/screens/lead_chat_button.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_data_dashboard_screen.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_leads_details_screen.dart';
@@ -323,8 +324,8 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
   bool _isSearchVisible = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
-  Set<String> _selectedLeadIds = {}; // ✅ تغيير لـ Set
-  List<LeadPagination> _selectedLeads = []; // ✅ قائمة الـ leads المختارة
+  final Set<String> _selectedLeadIds = {}; // ✅ تغيير لـ Set
+  final List<LeadPagination> _selectedLeads = []; // ✅ قائمة الـ leads المختارة
   // ✅ أضف هذه المتغيرات لتخزين الفلاتر الحالية
   String? _currentFilterName;
   String? _currentFilterDeveloperId;
@@ -337,6 +338,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
   DateTime? _currentFilterStageDateTo;
   bool _isFetchingMore = false;
   late final WaUnreadCubit _waUnread;
+  late final LeadChatResolver _chatResolver;
 
   // ✅ دالة لتحديث الفلاتر من الـ Dialog
   void _updateFilters({
@@ -377,6 +379,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
     _scrollController = ScrollController();
     _scrollController.addListener(_onScroll);
     _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
+    _chatResolver = LeadChatResolver(); //
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       log("🚀 ============ SALES LEADS SCREEN INIT ============");
@@ -432,6 +435,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _waUnread.close(); // 👈 جديد
+    _chatResolver.dispose(); // 👈
     _scrollController.dispose();
     nameController.dispose();
     _debounceTimer?.cancel(); // إلغاء التايمر عند الخروج
@@ -1536,8 +1540,15 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
           ),
         );
       }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _chatResolver.ensure(
+          leads.map((l) => l.id ?? '').where((id) => id.isNotEmpty),
+        );
+      });
       return RefreshIndicator(
         onRefresh: () async {
+          _chatResolver.reset();
           final cubit = context.read<GetLeadsCubit>();
           await cubit.fetchSalesLeadsWithPagination(
             data: widget.data,
@@ -2093,12 +2104,28 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                                   }
                                   makePhoneCall(formatted);
                                 },
-                                child: Text(
-                                  lead.phone ?? 'N/A',
-                                  style: TextStyle(
-                                    fontSize: 16.sp,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: _chatResolver.version,
+                                  builder: (_, __, ___) {
+                                    final hasChat =
+                                        _chatResolver.conversationFor(
+                                          lead.id?.toString() ?? '',
+                                        ) !=
+                                        null;
+                                    return FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: Text(
+                                        lead.phone ?? 'N/A',
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: (hasChat ? 12 : 16).sp,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             ),
@@ -2206,6 +2233,14 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                                       size: 20.sp,
                                     ),
                                   ),
+                                ),
+                                LeadChatButton(
+                                  resolver: _chatResolver,
+                                  leadId: lead.id ?? '',
+                                  size: 44.w,
+                                  iconSize: 20.sp,
+                                  leftGap: 10.w,
+                                  onReturn: _waUnread.refresh,
                                 ),
                               ],
                             ),

@@ -21,6 +21,7 @@ import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa
 import 'package:homewalkers_app/data/models/stages_models.dart';
 import 'package:homewalkers_app/data/models/teamleader_pagination_leads_model.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/meetingCommentsScreen.dart';
+import 'package:homewalkers_app/presentation/screens/lead_chat_button.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_leads_screen.dart';
 import 'package:homewalkers_app/presentation/screens/team_leader/leads_details_team_leader_screen.dart';
@@ -99,6 +100,7 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
   DateTime? _currentFilterStageDateFrom;
   DateTime? _currentFilterStageDateTo;
   bool _isFetchingMore = false;
+  late final LeadChatResolver _chatResolver;
 
   // ✅ دالة لتحديث الفلاتر من الـ Dialog
   void _updateFilters({
@@ -194,6 +196,7 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
   void initState() {
     super.initState();
     _scrollController = ScrollController();
+    _chatResolver = LeadChatResolver(); //
     _scrollController.addListener(_onScroll);
     _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
 
@@ -274,6 +277,7 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
     _waUnread.close(); // 👈 جديد
     _scrollController.dispose();
     searchController.dispose();
+    _chatResolver.dispose(); // 👈
     _debounce?.cancel();
     super.dispose();
   }
@@ -743,6 +747,14 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
                         _leads =
                             _cubit
                                 .paginatedLeads; // ← من الـ cubit مش من الـ state
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted) return;
+                          _chatResolver.ensure(
+                            _leads
+                                .map((l) => l.id?.toString() ?? '')
+                                .where((id) => id.isNotEmpty),
+                          );
+                        });
 
                         // ✅ فقط extend الـ selected list لو اتضافت عناصر جديدة
                         while (selected.length < _leads.length) {
@@ -753,6 +765,7 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
 
                         return RefreshIndicator(
                           onRefresh: () async {
+                            _chatResolver.reset();
                             await context
                                 .read<GetLeadsTeamLeaderCubit>()
                                 .fetchTeamLeaderLeadsWithPagination(
@@ -1882,12 +1895,28 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
                                   }
                                   makePhoneCall(formatted);
                                 },
-                                child: Text(
-                                  lead.phone ?? 'N/A',
-                                  style: TextStyle(
-                                    fontSize: 16.sp,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: _chatResolver.version,
+                                  builder: (_, __, ___) {
+                                    final hasChat =
+                                        _chatResolver.conversationFor(
+                                          lead.id?.toString() ?? '',
+                                        ) !=
+                                        null;
+                                    return FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: Text(
+                                        lead.phone ?? 'N/A',
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: (hasChat ? 12 : 16).sp,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             ),
@@ -1995,6 +2024,14 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
                                       size: 20.sp,
                                     ),
                                   ),
+                                ),
+                                LeadChatButton(
+                                  resolver: _chatResolver,
+                                  leadId: lead.id?.toString() ?? '',
+                                  size: 44.w,
+                                  iconSize: 20.sp,
+                                  leftGap: 10.w,
+                                  onReturn: _waUnread.refresh,
                                 ),
                               ],
                             ),
@@ -2340,7 +2377,8 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
               leadResponse: leadResponse,
               leadsStages: [lastStage],
               mainColor: Constants.maincolor,
-              fcmyoken: salesfcmtoken!,
+              // ✅ لو مفيش FCM token (ليد من غير سيلز أو سيلز من غير token) نبعت string فاضي بدل ما نكراش
+              fcmyoken: salesfcmtoken ?? '',
               managerfcm: managerfcmtoken,
               data: data,
               transferfromdata: transferfromdata,

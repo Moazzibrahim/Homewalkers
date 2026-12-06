@@ -33,6 +33,7 @@ class AllLeadsCubitWithPagination extends Cubit<AllLeadsState> {
     List<String>? addedByIds,
     List<String>? assignedFromIds,
     List<String>? assignedToIds,
+    List<String>? movedFromSalesIds,   // NEW
 
     DateTime? stageDateFrom,
     DateTime? stageDateTo,
@@ -71,7 +72,7 @@ class AllLeadsCubitWithPagination extends Cubit<AllLeadsState> {
         addedByIds: addedByIds,
         assignedFromIds: assignedFromIds,
         assignedToIds: assignedToIds,
-
+        movedFromSalesIds: movedFromSalesIds,   // NEW
         stageDateFrom: stageDateFrom,
         stageDateTo: stageDateTo,
         creationDateFrom: creationDateFrom,

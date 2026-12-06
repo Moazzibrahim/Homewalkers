@@ -208,6 +208,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
   List<String> _selectedSalesFilter = []; // 👈 تغيير
   List<String> _selectedCommunicationWayFilter = []; // 👈 تغيير
   List<String> _selectedCampaignFilter = []; // 👈 تغيير
+  List<String> _selectedMovedFromSalesFilter = []; // NEW
 
   String? _addedByFilter;
   String? _assignedFromFilter;
@@ -359,6 +360,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
             _selectedSalesFilter.isNotEmpty || // 👈 تعديل
             _selectedCommunicationWayFilter.isNotEmpty || // 👈 تعديل
             _selectedCampaignFilter.isNotEmpty || // 👈 تعديل
+            _selectedMovedFromSalesFilter.isNotEmpty || // NEW
             _addedByFilter != null ||
             _assignedFromFilter != null ||
             _assignedToFilter != null ||
@@ -429,6 +431,10 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
               _assignedToFilter != null
                   ? [_assignedToFilter!]
                   : null, // 👈 تعديل
+          movedFromSalesIds:
+              _selectedMovedFromSalesFilter.isNotEmpty
+                  ? _selectedMovedFromSalesFilter
+                  : null,
           creationDateFrom: _startDateFilter,
           creationDateTo: _endDateFilter,
           lastStageUpdateFrom: _lastStageUpdateStartFilter,
@@ -501,6 +507,11 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
               : null, // 👈 تعديل
       assignedToIds:
           _assignedToFilter != null ? [_assignedToFilter!] : null, // 👈 تعديل
+
+      movedFromSalesIds:
+          _selectedMovedFromSalesFilter.isNotEmpty
+              ? _selectedMovedFromSalesFilter
+              : null, // NEW
       creationDateFrom: _startDateFilter,
       creationDateTo: _endDateFilter,
       lastStageUpdateFrom: _lastStageUpdateStartFilter,
@@ -983,6 +994,8 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                               initialLastCommentDateEnd: null,
                               initialOldStageStartDate: null,
                               initialOldStageEndDate: null,
+                              initialMovedFromSalesIds:
+                                  _selectedMovedFromSalesFilter, // NEW
                             ),
                           );
                         },
@@ -1012,6 +1025,9 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                       );
                       _selectedCampaignFilter = List<String>.from(
                         filters['campaignIds'] ?? [],
+                      );
+                      _selectedMovedFromSalesFilter = List<String>.from(
+                        filters['movedFromSalesIds'] ?? [],
                       );
                       _addedByFilter = filters['addedBy'];
                       _assignedFromFilter = filters['assignedFrom'];
@@ -2025,6 +2041,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                           _selectedSalesFilter = [];
                           _selectedCommunicationWayFilter = [];
                           _selectedCampaignFilter = [];
+                          _selectedMovedFromSalesFilter = [];
                         });
 
                         if (widget.stageName != null &&
@@ -2397,6 +2414,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                           _selectedSalesFilter = [];
                           _selectedCommunicationWayFilter = [];
                           _selectedCampaignFilter = [];
+                          _selectedMovedFromSalesFilter = [];
                           // ✅ خليك دايمًا ماسك الـ stage اللي دخل بيها المستخدم
                           _selectedStageFilter =
                               widget.stageId != null &&
@@ -3256,7 +3274,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                                 style: TextStyle(
                                                                   fontSize:
                                                                       ((hasChat
-                                                                                  ? 13
+                                                                                  ? 12
                                                                                   : 16) *
                                                                               tabletFontScale)
                                                                           .sp,
