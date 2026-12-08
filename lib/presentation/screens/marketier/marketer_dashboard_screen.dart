@@ -746,14 +746,14 @@ class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
                             ],
                           ),
                         ),
-                        SizedBox(width: (8 * tabletWidthScale).w),
-                        _analyticsButton(
-                          isTabletDevice: isTabletDevice,
-                          tabletScale: tabletScale,
-                          tabletFontScale: tabletFontScale,
-                          tabletWidthScale: tabletWidthScale,
-                          tabletHeightScale: tabletHeightScale,
-                        ),
+                        // SizedBox(width: (8 * tabletWidthScale).w),
+                        // _analyticsButton(
+                        //   isTabletDevice: isTabletDevice,
+                        //   tabletScale: tabletScale,
+                        //   tabletFontScale: tabletFontScale,
+                        //   tabletWidthScale: tabletWidthScale,
+                        //   tabletHeightScale: tabletHeightScale,
+                        // ),
                         SizedBox(width: (8 * tabletWidthScale).w),
                         _dataCentreButton(
                           isTabletDevice: isTabletDevice,
