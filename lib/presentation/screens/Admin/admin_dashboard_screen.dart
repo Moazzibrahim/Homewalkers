@@ -1,10 +1,8 @@
 // ignore_for_file: file_names, camel_case_types, deprecated_member_use, use_build_context_synchronously, unused_field, avoid_print
 
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/core/constants/event_handler.dart';
 import 'package:homewalkers_app/data/data_sources/Admin_with_pagination/fetch_data_with_pagination.dart';
@@ -31,47 +29,34 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
 
 // ─────────────────────────────────────────────
+//  ✅ Responsive helpers (من غير screenutil → ثابتة في portrait/landscape)
+// ─────────────────────────────────────────────
+// التابلت = أقصر ضلع 600 فأكتر (ثابت سواء الشاشة طولية أو عرضية)
+bool _isTabletOf(BuildContext c) => MediaQuery.of(c).size.shortestSide >= 600;
+
+// scale واحد للعرض والارتفاع والخط (بديل .w / .h / .sp / .r)
+double _scaleOf(BuildContext c) {
+  final shortest = MediaQuery.of(c).size.shortestSide;
+  return shortest >= 600 ? 1.0 : (shortest / 375).clamp(0.85, 1.15);
+}
+
+// Grid كروت الإحصائيات: الأعمدة تلقائي من العرض + ارتفاع كارت ثابت
+SliverGridDelegate _statsGridDelegate(BuildContext c) {
+  final s = _scaleOf(c);
+  return SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: _isTabletOf(c) ? 320 : 200, // تابلت: 3 طولي | 4 عرضي
+    crossAxisSpacing: 8 * s,
+    mainAxisSpacing: 8 * s,
+    mainAxisExtent: 86 * s, // = المحتوى بالظبط (10 + 44 + 18 + 4 + 8)
+  );
+}
+
+// ─────────────────────────────────────────────
 //  Helper: icon bg / icon color / progress color
 // ─────────────────────────────────────────────
 Color _getIconBgColor(String title) {
-  switch (title.toLowerCase()) {
-    case 'leads':
-      return const Color(0xFFE8F0FE);
-    case 'sales':
-      return const Color(0xFFFFF8E6);
-    case 'fresh':
-      return const Color(0xFFE8F0FE);
-    case 'follow up':
-    case 'follow':
-      return const Color(0xFFE8F0FE);
-    case 'follow after meeting':
-    case 'long follow':
-      return const Color(0xFFE8F0FE);
-    case 'interested':
-      return const Color(0xFFE8F0FE);
-    case 'not interested':
-      return const Color(0xFFE8F0FE);
-    case 'done deal':
-      return const Color(0xFFE8F0FE);
-    case 'no answer':
-      return const Color(0xFFE8F0FE);
-    case 'transfer':
-      return const Color(0xFFE8F0FE);
-    case 'pending':
-      return const Color(0xFFE8F0FE);
-    case 'meeting':
-      return const Color(0xFFE8F0FE);
-    case 'cancel meeting':
-      return const Color(0xFFE8F0FE);
-    case 'assigned':
-      return const Color(0xFFE8F0FE);
-    case 'delivered':
-      return const Color(0xFFE8F0FE);
-    case 'data centre':
-      return const Color(0xFFE8F0FE);
-    default:
-      return const Color(0xFFE8F0FE);
-  }
+  if (title.toLowerCase() == 'sales') return const Color(0xFFFFF8E6);
+  return const Color(0xFFE8F0FE);
 }
 
 Color _getIconColor(String title) {
@@ -80,36 +65,8 @@ Color _getIconColor(String title) {
       return const Color(0xFF2563EB);
     case 'sales':
       return const Color(0xFFF59E0B);
-    case 'fresh':
-      return const Color(0xFF003178);
-    case 'follow up':
-    case 'follow':
-      return const Color(0xFF003178);
-    case 'follow after meeting':
-    case 'long follow':
-      return const Color(0xFF003178);
-    case 'interested':
-      return const Color(0xFF003178);
-    case 'not interested':
-      return const Color(0xFF003178);
-    case 'done deal':
-      return const Color(0xFF003178);
-    case 'no answer':
-      return const Color(0xFF003178);
-    case 'transfer':
-      return const Color(0xFF003178);
-    case 'pending':
-      return const Color(0xFF003178);
-    case 'meeting':
-      return const Color(0xFF003178);
-    case 'cancel meeting':
-      return const Color(0xFF003178);
-    case 'assigned':
-      return const Color(0xFF003178);
     case 'delivered':
       return const Color(0xFF16A34A);
-    case 'data centre':
-      return const Color(0xFF003178);
     default:
       return const Color(0xFF003178);
   }
@@ -117,22 +74,10 @@ Color _getIconColor(String title) {
 
 Color _getProgressColor(String title) {
   switch (title.toLowerCase()) {
-    case 'fresh':
-    case 'no answer':
-    case 'cancel meeting':
-      return const Color(0xFF003178);
     case 'sales':
       return const Color(0xFFF59E0B);
-    case 'follow after meeting':
-    case 'long follow':
-    case 'meeting':
-    case 'assigned':
-    case 'delivered':
-      return const Color(0xFF003178);
     case 'not interested':
       return Colors.black;
-    case 'pending':
-      return const Color(0xFF003178);
     default:
       return const Color(0xFF003178);
   }
@@ -146,30 +91,14 @@ class AdminDashboardShimmer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isTabletDevice = () {
-      final data = MediaQuery.of(context);
-      final physicalSize = data.size;
-      final diagonal = math.sqrt(
-        math.pow(physicalSize.width, 2) + math.pow(physicalSize.height, 2),
-      );
-      final inches = diagonal / (data.devicePixelRatio * 160);
-      return inches >= 7.0;
-    }();
-
-    final double tabletScale = isTabletDevice ? 0.85 : 1.0;
-    final double tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
-    final double tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
+    final s = _scaleOf(context);
+    final isTablet = _isTabletOf(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GridView.builder(
-      padding: EdgeInsets.only(top: (8 * tabletHeightScale).h),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: isTabletDevice ? 3 : 2,
-        crossAxisSpacing: (16 * tabletWidthScale).w,
-        mainAxisSpacing: (16 * tabletHeightScale).h,
-        childAspectRatio: isTabletDevice ? 2.0 : 1.8,
-      ),
-      itemCount: isTabletDevice ? 9 : 6,
+      padding: EdgeInsets.only(top: 8 * s),
+      gridDelegate: _statsGridDelegate(context),
+      itemCount: isTablet ? 12 : 6,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemBuilder: (_, __) {
@@ -177,10 +106,10 @@ class AdminDashboardShimmer extends StatelessWidget {
           baseColor: isDark ? Colors.grey[800]! : Colors.grey[300]!,
           highlightColor: isDark ? Colors.grey[700]! : Colors.grey[100]!,
           child: Container(
-            padding: EdgeInsets.all((14 * tabletScale).r),
+            padding: EdgeInsets.all(14 * s),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular((16 * tabletScale).r),
+              borderRadius: BorderRadius.circular(16 * s),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,29 +118,27 @@ class AdminDashboardShimmer extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      height: (44 * tabletHeightScale).h,
-                      width: (44 * tabletWidthScale).w,
+                      height: 44 * s,
+                      width: 44 * s,
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(
-                          (12 * tabletScale).r,
-                        ),
+                        borderRadius: BorderRadius.circular(12 * s),
                       ),
                     ),
-                    SizedBox(width: (10 * tabletWidthScale).w),
+                    SizedBox(width: 10 * s),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            height: (10 * tabletHeightScale).h,
-                            width: (60 * tabletWidthScale).w,
+                            height: 10 * s,
+                            width: 60 * s,
                             color: Colors.white,
                           ),
-                          SizedBox(height: (6 * tabletHeightScale).h),
+                          SizedBox(height: 6 * s),
                           Container(
-                            height: (22 * tabletHeightScale).h,
-                            width: (40 * tabletWidthScale).w,
+                            height: 22 * s,
+                            width: 40 * s,
                             color: Colors.white,
                           ),
                         ],
@@ -220,11 +147,11 @@ class AdminDashboardShimmer extends StatelessWidget {
                   ],
                 ),
                 Container(
-                  height: (5 * tabletHeightScale).h,
+                  height: 5 * s,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular((6 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(6 * s),
                   ),
                 ),
               ],
@@ -240,57 +167,103 @@ class AdminDashboardShimmer extends StatelessWidget {
 //  Main Screen
 // ─────────────────────────────────────────────
 class AdminDashboardScreen extends StatefulWidget {
-  final bool showNavBar; // ← أضف ده
+  final bool showNavBar;
 
   const AdminDashboardScreen({super.key, this.showNavBar = true});
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
+}
+
+// ─────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────
+class _AdminDashboardScreenState extends State<AdminDashboardScreen>
+    with WidgetsBindingObserver {
+  String _userName = 'User';
+  Timer? _autoRefreshTimer;
+  late final WaUnreadCubit _waUnread;
+
+  // ✅ بيتحدّث في كل build حسب الشاشة الحالية
+  bool _tablet = false;
+  double _scale = 1.0;
+  double _s(double v) => v * _scale;
+
+  void _onLeadCreated() {
+    if (!mounted) return;
+    print("lead created signal -> refreshing dashboard");
+    context.read<GetAllUsersCubit>().fetchStagesStats();
+    context.read<NotificationCubit>().fetchAllNotifications();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    LeadEvents.leadCreated.addListener(_onLeadCreated);
+    context.read<GetAllUsersCubit>().fetchStagesStats();
+    context.read<NotificationCubit>().fetchAllNotifications();
+    _waUnread = WaUnreadCubit(WaChatApi())..init();
+
+    _loadUserName();
+  }
+
+  Future<void> _loadUserName() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _userName = prefs.getString('name') ?? 'User';
+    });
+  }
+
+  @override
+  void dispose() {
+    LeadEvents.leadCreated.removeListener(_onLeadCreated);
+    WidgetsBinding.instance.removeObserver(this);
+    _autoRefreshTimer?.cancel();
+    _waUnread.close();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      print("App resumed — refreshing admin dashboard data...");
+      context.read<GetAllUsersCubit>().fetchStagesStats();
+      context.read<NotificationCubit>().fetchAllNotifications();
+      _waUnread.refresh();
+    }
+  }
 
   // ── Icon Box ──────────────────────────────────
-  // ── Icon Box ──────────────────────────────────
-  static Widget _iconBox(
-    IconData icon,
-    void Function() onPressed,
-    BuildContext context, {
-    required bool isTabletDevice,
-    required double tabletScale,
-    required double tabletFontScale,
-    required double tabletWidthScale,
-    required double tabletHeightScale,
-    int? badgeCount, // ✅ جديد
-  }) {
+  Widget _iconBox(IconData icon, void Function() onPressed, {int? badgeCount}) {
     final Widget button = Container(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular((12 * tabletScale).r),
+        borderRadius: BorderRadius.circular(_s(12)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
-            spreadRadius: (1 * tabletScale).r,
-            blurRadius: (10 * tabletScale).r,
+            spreadRadius: _s(1),
+            blurRadius: _s(10),
           ),
         ],
       ),
       child: IconButton(
         icon: Icon(
           icon,
-          size: (24 * tabletFontScale).sp,
+          size: _s(24),
           color:
               Theme.of(context).brightness == Brightness.light
                   ? Constants.mainlightmodecolor
                   : Constants.mainDarkmodecolor,
         ),
         onPressed: onPressed,
-        padding: EdgeInsets.all((8 * tabletScale).r),
-        constraints: BoxConstraints(
-          minWidth: (40 * tabletWidthScale).w,
-          minHeight: (40 * tabletHeightScale).h,
-        ),
+        padding: EdgeInsets.all(_s(8)),
+        constraints: BoxConstraints(minWidth: _s(40), minHeight: _s(40)),
       ),
     );
 
-    // ✅ من غير badge لو مفيش عدد
     if (badgeCount == null || badgeCount <= 0) return button;
 
     final String badgeText = badgeCount > 99 ? '+99' : '$badgeCount';
@@ -303,14 +276,11 @@ class AdminDashboardScreen extends StatefulWidget {
           right: -2,
           top: -2,
           child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: (5 * tabletScale).r,
-              vertical: (2 * tabletScale).r,
-            ),
-            constraints: BoxConstraints(minWidth: (18 * tabletScale).r),
+            padding: EdgeInsets.symmetric(horizontal: _s(5), vertical: _s(2)),
+            constraints: BoxConstraints(minWidth: _s(18)),
             decoration: BoxDecoration(
               color: Colors.red,
-              borderRadius: BorderRadius.circular((10 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(10)),
               border: Border.all(color: Colors.white, width: 1.2),
             ),
             child: Text(
@@ -318,7 +288,7 @@ class AdminDashboardScreen extends StatefulWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white,
-                fontSize: (9 * tabletFontScale).sp,
+                fontSize: _s(9),
                 fontWeight: FontWeight.w700,
                 height: 1,
               ),
@@ -330,18 +300,12 @@ class AdminDashboardScreen extends StatefulWidget {
   }
 
   // ── Dashboard Card ────────────────────────────
-  static Widget _dashboardCard(
+  Widget _dashboardCard(
     String title,
     String number,
-    IconData? icon,
-    BuildContext context, {
+    IconData? icon, {
     void Function()? onTap,
     required int totalCount,
-    required bool isTabletDevice,
-    required double tabletScale,
-    required double tabletFontScale,
-    required double tabletWidthScale,
-    required double tabletHeightScale,
   }) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     final count = int.tryParse(number) ?? 0;
@@ -377,8 +341,12 @@ class AdminDashboardScreen extends StatefulWidget {
       case 'pending':
         selectedIcon = Icons.hourglass_empty_rounded;
         break;
-      case 'done deal':
+    case 'done deal':
         selectedIcon = Icons.celebration;
+        break;
+      case 'daily calls':
+      case 'daily call':
+        selectedIcon = Icons.repeat; // 🔁 يومي
         break;
       case 'eoi':
         selectedIcon = Icons.celebration;
@@ -414,54 +382,42 @@ class AdminDashboardScreen extends StatefulWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular((14 * tabletScale).r),
+      borderRadius: BorderRadius.circular(_s(14)),
       child: Container(
-        padding: EdgeInsets.fromLTRB(
-          (10 * tabletScale).r,
-          (10 * tabletScale).r,
-          (10 * tabletScale).r,
-          (8 * tabletScale).r,
-        ),
+        // نفس الـ padding الأصلي (8 تحت)
+        padding: EdgeInsets.fromLTRB(_s(10), _s(10), _s(10), _s(8)),
         decoration: BoxDecoration(
           color: isDarkMode ? const Color(0xff1e1e1e) : Colors.white,
-          borderRadius: BorderRadius.circular((14 * tabletScale).r),
+          borderRadius: BorderRadius.circular(_s(14)),
           boxShadow: [
             BoxShadow(
               color:
                   isDarkMode
                       ? Colors.black.withOpacity(0.2)
                       : Colors.black.withOpacity(0.05),
-              blurRadius: (6 * tabletScale).r,
-              offset: Offset(0, (2 * tabletHeightScale).h),
+              blurRadius: _s(6),
+              offset: Offset(0, _s(2)),
             ),
           ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min, // 👈 أهم حاجة (تقلل المسافات)
-
           children: [
             // ── Icon (left) + Title & Number (right) ──
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Icon box
                 Container(
-                  height: (40 * tabletHeightScale).h,
-                  width: (40 * tabletWidthScale).w,
+                  height: _s(40),
+                  width: _s(40),
                   decoration: BoxDecoration(
                     color: isDarkMode ? iconColor.withOpacity(0.15) : iconBg,
-                    borderRadius: BorderRadius.circular((10 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(_s(10)),
                   ),
-                  child: Icon(
-                    selectedIcon,
-                    color: iconColor,
-                    size: (20 * tabletFontScale).sp,
-                  ),
+                  child: Icon(selectedIcon, color: iconColor, size: _s(20)),
                 ),
-                SizedBox(width: (8 * tabletWidthScale).w),
-                // Title + Number
+                SizedBox(width: _s(8)),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -470,19 +426,21 @@ class AdminDashboardScreen extends StatefulWidget {
                       Text(
                         title.toUpperCase(),
                         style: TextStyle(
-                          fontSize: (9 * tabletFontScale).sp,
+                          fontSize: _s(9),
                           color: isDarkMode ? Colors.white54 : Colors.blueGrey,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.4,
+                          height: 1.1,
                         ),
+                        // ✅ سطرين بدل سطر مقطوع
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
                       ),
-                      SizedBox(height: (2 * tabletHeightScale).h),
+                      SizedBox(height: _s(2)),
                       Text(
                         number.isEmpty ? '0' : number,
                         style: TextStyle(
-                          fontSize: (20 * tabletFontScale).sp,
+                          fontSize: _s(20),
                           color:
                               isDarkMode
                                   ? Colors.white
@@ -496,13 +454,13 @@ class AdminDashboardScreen extends StatefulWidget {
                 ),
               ],
             ),
-            SizedBox(height: (18 * tabletHeightScale).h),
-            // ── Progress Bar ──────────────────────────
+            SizedBox(height: _s(18)),
+            // ── Progress Bar ──
             ClipRRect(
-              borderRadius: BorderRadius.circular((4 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(4)),
               child: LinearProgressIndicator(
                 value: progress,
-                minHeight: (4 * tabletHeightScale).h,
+                minHeight: _s(4),
                 backgroundColor: Colors.grey.withOpacity(0.15),
                 valueColor: AlwaysStoppedAnimation<Color>(progressColor),
               ),
@@ -512,70 +470,9 @@ class AdminDashboardScreen extends StatefulWidget {
       ),
     );
   }
-}
 
-// ─────────────────────────────────────────────
-//  State
-// ─────────────────────────────────────────────
-class _AdminDashboardScreenState extends State<AdminDashboardScreen>
-    with WidgetsBindingObserver {
-  String _userName = 'User';
-  Timer? _autoRefreshTimer;
-  late final WaUnreadCubit _waUnread;
-
-  void _onLeadCreated() {
-    if (!mounted) return;
-    print("lead created signal -> refreshing dashboard");
-    context.read<GetAllUsersCubit>().fetchStagesStats();
-    context.read<NotificationCubit>().fetchAllNotifications();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    LeadEvents.leadCreated.addListener(_onLeadCreated); // ✅ اسمع للإشارة
-    context.read<GetAllUsersCubit>().fetchStagesStats();
-    context.read<NotificationCubit>().fetchAllNotifications(); // ✅ جديد
-    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
-
-    _loadUserName();
-  }
-
-  Future<void> _loadUserName() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _userName = prefs.getString('name') ?? 'User';
-    });
-  }
-
-  @override
-  void dispose() {
-    LeadEvents.leadCreated.removeListener(_onLeadCreated); // ✅ مهم
-    WidgetsBinding.instance.removeObserver(this);
-    _autoRefreshTimer?.cancel();
-    _waUnread.close(); // 👈 جديد
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      print("App resumed — refreshing admin dashboard data...");
-      context.read<GetAllUsersCubit>().fetchStagesStats();
-      context.read<NotificationCubit>().fetchAllNotifications(); // ✅ جديد
-      _waUnread.refresh(); // 👈 جديد
-    }
-  }
-
-  // ── Analytics Button ─────────────────────────
-  Widget _analyticsButton({
-    required bool isTabletDevice,
-    required double tabletScale,
-    required double tabletFontScale,
-    required double tabletWidthScale,
-    required double tabletHeightScale,
-  }) {
+  // ── Analytics Button (مش مستخدم حاليًا، سبته زي ما هو) ──
+  Widget _analyticsButton() {
     return InkWell(
       onTap: () {
         Navigator.push(
@@ -583,17 +480,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           MaterialPageRoute(builder: (_) => const AnalyticsDashboardScreen()),
         );
       },
-      borderRadius: BorderRadius.circular((12 * tabletScale).r),
+      borderRadius: BorderRadius.circular(_s(12)),
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal:
-              isTabletDevice
-                  ? (16 * tabletWidthScale).w
-                  : (12 * tabletWidthScale).w,
-          vertical:
-              isTabletDevice
-                  ? (12 * tabletHeightScale).h
-                  : (10 * tabletHeightScale).h,
+          horizontal: _s(_tablet ? 16 : 12),
+          vertical: _s(_tablet ? 12 : 10),
         ),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
@@ -601,7 +492,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular((12 * tabletScale).r),
+          borderRadius: BorderRadius.circular(_s(12)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -609,20 +500,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             Icon(
               Icons.analytics_rounded,
               color: Colors.white,
-              size:
-                  isTabletDevice
-                      ? (18 * tabletFontScale).sp
-                      : (16 * tabletFontScale).sp,
+              size: _s(_tablet ? 18 : 16),
             ),
-            SizedBox(width: (6 * tabletWidthScale).w),
+            SizedBox(width: _s(6)),
             Text(
               'Analytics',
               style: TextStyle(
                 color: Colors.white,
-                fontSize:
-                    isTabletDevice
-                        ? (15 * tabletFontScale).sp
-                        : (13 * tabletFontScale).sp,
+                fontSize: _s(_tablet ? 15 : 13),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -633,13 +518,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // ── Data Centre Button ─────────────────────────
-  Widget _dataCentreButton({
-    required bool isTabletDevice,
-    required double tabletScale,
-    required double tabletFontScale,
-    required double tabletWidthScale,
-    required double tabletHeightScale,
-  }) {
+  Widget _dataCentreButton() {
     return InkWell(
       onTap: () {
         Navigator.push(
@@ -656,26 +535,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           ),
         );
       },
-      borderRadius: BorderRadius.circular((12 * tabletScale).r),
+      borderRadius: BorderRadius.circular(_s(12)),
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal:
-              isTabletDevice
-                  ? (16 * tabletWidthScale).w
-                  : (14 * tabletWidthScale).w,
-          vertical:
-              isTabletDevice
-                  ? (12 * tabletHeightScale).h
-                  : (10 * tabletHeightScale).h,
+          horizontal: _s(_tablet ? 16 : 14),
+          vertical: _s(_tablet ? 12 : 10),
         ),
         decoration: BoxDecoration(
-          // ✅ زي الصورة: خلفية داكنة للـ Data Center
-          gradient: LinearGradient(
+          gradient: const LinearGradient(
             colors: [Color(0xFF003178), Color(0xFF0D47A1)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular((12 * tabletScale).r),
+          borderRadius: BorderRadius.circular(_s(12)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -683,25 +555,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             Icon(
               Icons.storage_rounded,
               color: Colors.white,
-              size:
-                  isTabletDevice
-                      ? (18 * tabletFontScale).sp
-                      : (16 * tabletFontScale).sp,
+              size: _s(_tablet ? 18 : 16),
             ),
-            SizedBox(
-              width:
-                  isTabletDevice
-                      ? (8 * tabletWidthScale).w
-                      : (6 * tabletWidthScale).w,
-            ),
+            SizedBox(width: _s(_tablet ? 8 : 6)),
             Text(
               'Data Center',
               style: TextStyle(
                 color: Colors.white,
-                fontSize:
-                    isTabletDevice
-                        ? (15 * tabletFontScale).sp
-                        : (13 * tabletFontScale).sp,
+                fontSize: _s(_tablet ? 15 : 13),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -714,28 +575,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   // ── Build ──────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    final bool isTabletDevice = () {
-      final data = MediaQuery.of(context);
-      final physicalSize = data.size;
-      final diagonal = math.sqrt(
-        math.pow(physicalSize.width, 2) + math.pow(physicalSize.height, 2),
-      );
-      final inches = diagonal / (data.devicePixelRatio * 160);
-      return inches >= 7.0;
-    }();
+    _tablet = _isTabletOf(context);
+    _scale = _scaleOf(context);
 
-    final double tabletScale = isTabletDevice ? 0.85 : 1.0;
-    final double tabletFontScale = isTabletDevice ? 0.9 : 1.0;
-    final double tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
-    final double tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
-    final int crossAxisCount = isTabletDevice ? 3 : 2;
-    final double childAspectRatio = isTabletDevice ? 2.2 : 2.0;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final double topInset = MediaQuery.of(context).padding.top;
 
     return Scaffold(
       bottomNavigationBar:
           widget.showNavBar ? SharedAdminNavBar(currentIndex: 0) : null,
-      // ✅ أضف ده
       floatingActionButton:
           widget.showNavBar
               ? Column(
@@ -743,10 +592,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   // ── WhatsApp (فوق) ──
-                  // ── WhatsApp (فوق) ──
                   Stack(
-                    clipBehavior:
-                        Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+                    clipBehavior: Clip.none,
                     children: [
                       Container(
                         width: 56,
@@ -776,9 +623,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               MaterialPageRoute(
                                 builder: (_) => const WhatsAppChatsScreen(),
                               ),
-                            ).then(
-                              (_) => _waUnread.refresh(),
-                            ); // 👈 حدّث الرقم لما ترجع
+                            ).then((_) => _waUnread.refresh());
                           },
                           child: const Icon(
                             Icons.chat_bubble_outline,
@@ -787,16 +632,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           ),
                         ),
                       ),
-
-                      // 👈 الـ badge
                       Positioned(
                         top: -4,
                         right: -4,
                         child: BlocBuilder<WaUnreadCubit, int>(
                           bloc: _waUnread,
                           builder: (context, count) {
-                            if (count <= 0)
-                              return const SizedBox.shrink(); // مفيش رقم = مفيش badge
+                            if (count <= 0) return const SizedBox.shrink();
                             return Container(
                               constraints: const BoxConstraints(
                                 minWidth: 20,
@@ -873,56 +715,50 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       backgroundColor:
-          Theme.of(context).brightness == Brightness.light
+          isLight
               ? Constants.backgroundlightmode
               : Constants.backgroundDarkmode,
+
+      // ───────────────────────── AppBar ─────────────────────────
       appBar: PreferredSize(
-        preferredSize: Size.fromHeight(
-          isTabletDevice ? (105 * tabletHeightScale).h : 131.h,
-        ),
+        // ✅ ارتفاع ثابت للمحتوى + الـ status bar (مش .h)
+        preferredSize: Size.fromHeight(_s(124) + topInset),
         child: Container(
-          color:
-              Theme.of(context).brightness == Brightness.light
-                  ? Colors.white
-                  : Constants.backgroundDarkmode,
+          color: isLight ? Colors.white : Constants.backgroundDarkmode,
           child: SafeArea(
             child: Padding(
-              padding: EdgeInsets.only(
-                left: (16 * tabletWidthScale).w,
-                right: (16 * tabletWidthScale).w,
-                top: (8 * tabletHeightScale).h,
-                bottom: (8 * tabletHeightScale).h,
+              padding: EdgeInsets.symmetric(
+                horizontal: _s(16),
+                vertical: _s(6),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // ── Row 1: Logo + Icons ──────────────
+                  // ── Row 1: Logo + Icons ──
                   Row(
                     children: [
                       Container(
-                        width: (30 * tabletWidthScale).w,
-                        height: (30 * tabletHeightScale).h,
+                        width: _s(30),
+                        height: _s(30),
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
+                          gradient: const LinearGradient(
                             colors: [Color(0xFF003178), Color(0xFF0D47A1)],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.circular(
-                            (7 * tabletScale).r,
-                          ),
+                          borderRadius: BorderRadius.circular(_s(7)),
                         ),
                         child: Image.asset(
                           'assets/images/icon.jpeg',
                           fit: BoxFit.cover,
                         ),
                       ),
-                      SizedBox(width: (7 * tabletWidthScale).w),
+                      SizedBox(width: _s(7)),
                       Text(
                         'REALATIX',
                         style: TextStyle(
-                          fontSize: (14 * tabletFontScale).sp,
+                          fontSize: _s(14),
                           fontWeight: FontWeight.w800,
                           color: const Color(0xFF1a2f5e),
                           letterSpacing: 1,
@@ -931,7 +767,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       const Spacer(),
                       BlocBuilder<NotificationCubit, NotificationState>(
                         builder: (context, notifState) {
-                          return AdminDashboardScreen._iconBox(
+                          return _iconBox(
                             Icons.notifications_none,
                             () {
                               Navigator.push(
@@ -943,72 +779,48 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                 ),
                               );
                             },
-                            context,
-                            isTabletDevice: isTabletDevice,
-                            tabletScale: tabletScale,
-                            tabletFontScale: tabletFontScale,
-                            tabletWidthScale: tabletWidthScale,
-                            tabletHeightScale: tabletHeightScale,
-                            badgeCount: notifState.unreadCount, // ✅
+                            badgeCount: notifState.unreadCount,
                           );
                         },
                       ),
-                      SizedBox(width: (6 * tabletWidthScale).w),
-                      AdminDashboardScreen._iconBox(
-                        Icons.event_outlined,
-                        () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder:
-                                  (context) => BlocProvider(
-                                    create:
-                                        (context) => MeetingCommentsCubit(
-                                          MeetingCommentsApiService(),
-                                        ),
-                                    child: MeetingCommentsScreen(),
-                                  ),
-                            ),
-                          );
-                        },
-                        context,
-                        isTabletDevice: isTabletDevice,
-                        tabletScale: tabletScale,
-                        tabletFontScale: tabletFontScale,
-                        tabletWidthScale: tabletWidthScale,
-                        tabletHeightScale: tabletHeightScale,
-                      ),
-                      SizedBox(width: (6 * tabletWidthScale).w),
-
-                      AdminDashboardScreen._iconBox(
-                        Icons.history,
-                        () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder:
-                                  (context) => const RequestsHistoryScreen(),
-                            ),
-                          );
-                        },
-                        context,
-                        isTabletDevice: isTabletDevice,
-                        tabletScale: tabletScale,
-                        tabletFontScale: tabletFontScale,
-                        tabletWidthScale: tabletWidthScale,
-                        tabletHeightScale: tabletHeightScale,
-                      ),
+                      SizedBox(width: _s(6)),
+                      _iconBox(Icons.event_outlined, () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder:
+                                (context) => BlocProvider(
+                                  create:
+                                      (context) => MeetingCommentsCubit(
+                                        MeetingCommentsApiService(),
+                                      ),
+                                  child: MeetingCommentsScreen(),
+                                ),
+                          ),
+                        );
+                      }),
+                      SizedBox(width: _s(6)),
+                      _iconBox(Icons.history, () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const RequestsHistoryScreen(),
+                          ),
+                        );
+                      }),
                     ],
                   ),
 
-                  SizedBox(height: (8 * tabletHeightScale).h),
-                  const Divider(),
+                  // ✅ Divider بارتفاع 1 (الافتراضي 16 كان بياكل مساحة)
+                  SizedBox(height: _s(6)),
+                  const Divider(height: 1),
+                  SizedBox(height: _s(6)),
 
-                  // ── Row 2: Welcome + Name + Data Center ─
-                  // ── Row 2: Welcome + Name + Analytics + Data Center ─
+                  // ── Row 2: Welcome + Name + Data Center ──
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
+                      // ✅ Expanded: الاسم الطويل يتقص بدل ما يتداخل
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1017,7 +829,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                             Text(
                               'Welcome back',
                               style: TextStyle(
-                                fontSize: (11 * tabletFontScale).sp,
+                                fontSize: _s(11),
                                 color: Colors.blueGrey,
                                 fontWeight: FontWeight.w400,
                               ),
@@ -1027,7 +839,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: (14 * tabletFontScale).sp,
+                                fontSize: _s(14),
                                 fontWeight: FontWeight.w800,
                                 color: const Color(0xFF1a2f5e),
                                 height: 1.15,
@@ -1036,22 +848,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           ],
                         ),
                       ),
-                      // SizedBox(width: (8 * tabletWidthScale).w),
-                      // _analyticsButton(
-                      //   isTabletDevice: isTabletDevice,
-                      //   tabletScale: tabletScale,
-                      //   tabletFontScale: tabletFontScale,
-                      //   tabletWidthScale: tabletWidthScale,
-                      //   tabletHeightScale: tabletHeightScale,
-                      // ),
-                      SizedBox(width: (8 * tabletWidthScale).w),
-                      _dataCentreButton(
-                        isTabletDevice: isTabletDevice,
-                        tabletScale: tabletScale,
-                        tabletFontScale: tabletFontScale,
-                        tabletWidthScale: tabletWidthScale,
-                        tabletHeightScale: tabletHeightScale,
-                      ),
+                      SizedBox(width: _s(8)),
+                      _dataCentreButton(),
                     ],
                   ),
                 ],
@@ -1060,26 +858,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           ),
         ),
       ),
+
+      // ───────────────────────── Body ─────────────────────────
       body: RefreshIndicator(
         onRefresh: () async {
           await context.read<GetAllUsersCubit>().fetchStagesStats();
         },
         color: Constants.maincolor,
-        backgroundColor:
-            Theme.of(context).brightness == Brightness.light
-                ? Colors.white
-                : Constants.backgroundDarkmode,
-        strokeWidth: (3 * tabletScale).r,
-        displacement: (40 * tabletHeightScale).h,
+        backgroundColor: isLight ? Colors.white : Constants.backgroundDarkmode,
+        strokeWidth: _s(3),
+        displacement: _s(40),
         child: SingleChildScrollView(
+          // ✅ عشان الـ pull-to-refresh يشتغل حتى لو المحتوى قصير
+          physics: const AlwaysScrollableScrollPhysics(),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: (16 * tabletWidthScale).w,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: _s(16)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: (16 * tabletHeightScale).h),
+                SizedBox(height: _s(16)),
 
                 // ── Stats Grid ───────────────────────
                 BlocBuilder<GetAllUsersCubit, GetAllUsersState>(
@@ -1096,17 +893,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
                       final List<Widget> statCards = [
                         // Leads
-                        AdminDashboardScreen._dashboardCard(
+                        _dashboardCard(
                           'Leads',
                           '$allUsers',
                           Icons.group,
-                          context,
                           totalCount: allUsers,
-                          isTabletDevice: isTabletDevice,
-                          tabletScale: tabletScale,
-                          tabletFontScale: tabletFontScale,
-                          tabletWidthScale: tabletWidthScale,
-                          tabletHeightScale: tabletHeightScale,
                           onTap: () {
                             Navigator.push(
                               context,
@@ -1121,7 +912,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                         data: false,
                                         transferefromdata: true,
                                         leadsCount: allUsers,
-                                        showNavBar: true, // ← أضف ده
+                                        showNavBar: true,
                                       ),
                                     ),
                               ),
@@ -1129,17 +920,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           },
                         ),
                         // Sales
-                        AdminDashboardScreen._dashboardCard(
+                        _dashboardCard(
                           'Sales',
                           '$allSales',
                           Icons.person,
-                          context,
                           totalCount: allSales,
-                          isTabletDevice: isTabletDevice,
-                          tabletScale: tabletScale,
-                          tabletFontScale: tabletFontScale,
-                          tabletWidthScale: tabletWidthScale,
-                          tabletHeightScale: tabletHeightScale,
                           onTap:
                               () => Navigator.push(
                                 context,
@@ -1157,17 +942,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               (entry) => entry.stage?.toLowerCase() != 'follow',
                             )
                             .map(
-                              (entry) => AdminDashboardScreen._dashboardCard(
+                              (entry) => _dashboardCard(
                                 entry.stage!,
                                 entry.leadsCount.toString(),
                                 Icons.timeline,
-                                context,
                                 totalCount: allUsers,
-                                isTabletDevice: isTabletDevice,
-                                tabletScale: tabletScale,
-                                tabletFontScale: tabletFontScale,
-                                tabletWidthScale: tabletWidthScale,
-                                tabletHeightScale: tabletHeightScale,
                                 onTap: () {
                                   if (entry.stage?.toLowerCase() ==
                                       "duplicate") {
@@ -1187,9 +966,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                                 data: false,
                                                 transferefromdata: true,
                                                 leadsCount:
-                                                    entry.leadsCount
-                                                        ?.toInt(), // 👈 هنا
-                                                showNavBar: true, // ← أضف ده
+                                                    entry.leadsCount?.toInt(),
+                                                showNavBar: true,
                                               ),
                                             ),
                                       ),
@@ -1212,9 +990,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                                 data: false,
                                                 transferefromdata: true,
                                                 leadsCount:
-                                                    entry.leadsCount
-                                                        ?.toInt(), // 👈 هنا
-                                                showNavBar: true, // ← أضف ده
+                                                    entry.leadsCount?.toInt(),
+                                                showNavBar: true,
                                               ),
                                             ),
                                       ),
@@ -1226,12 +1003,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       ];
 
                       return GridView.builder(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          crossAxisSpacing: (8 * tabletWidthScale).w,
-                          mainAxisSpacing: (8 * tabletHeightScale).h,
-                          childAspectRatio: childAspectRatio,
-                        ),
+                        gridDelegate: _statsGridDelegate(context),
                         itemCount: statCards.length,
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
@@ -1241,22 +1013,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
                     return Center(
                       child: Padding(
-                        padding: EdgeInsets.all((16 * tabletScale).r),
+                        padding: EdgeInsets.all(_s(16)),
                         child: Text(
                           "Couldn't load data.",
                           style: TextStyle(
-                            fontSize: (16 * tabletFontScale).sp,
-                            color:
-                                Theme.of(context).brightness == Brightness.light
-                                    ? Colors.black87
-                                    : Colors.white70,
+                            fontSize: _s(16),
+                            color: isLight ? Colors.black87 : Colors.white70,
                           ),
                         ),
                       ),
                     );
                   },
                 ),
-                SizedBox(height: (20 * tabletHeightScale).h),
+                SizedBox(height: _s(20)),
               ],
             ),
           ),

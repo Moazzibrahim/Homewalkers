@@ -2496,6 +2496,8 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                           log("fcmToken of sales: $salesfcmtoken");
                           final leadstageupdated = lead.stagedateupdated;
                           final leadStagetype = lead.stage?.name ?? "";
+                          final bool isDailyCalls =
+                              leadStagetype.toLowerCase() == 'daily calls';
                           DateTime? stageUpdatedDate;
                           if (leadstageupdated != null) {
                             try {
@@ -2749,6 +2751,9 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                           "Interested" &&
                                                       isOutdated) {
                                                     return Colors.red;
+                                                  } else if (isDailyCalls &&
+                                                      isOutdated) {
+                                                    return Colors.red;
                                                   } else if (leadStagetype ==
                                                           "Not Interested" ||
                                                       leadStagetype ==
@@ -2930,6 +2935,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                                                         "No Answer" ||
                                                                                     lead.stage?.name ==
                                                                                         "No Stage" ||
+                                                                                    isDailyCalls ||
                                                                                     leadStagetype ==
                                                                                         "Interested") &&
                                                                                 isOutdated
@@ -2983,7 +2989,8 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                                                       lead.stage?.name ==
                                                                                           "No Stage" ||
                                                                                       leadStagetype ==
-                                                                                          "Interested") &&
+                                                                                          "Interested" ||
+                                                                                      isDailyCalls) &&
                                                                                   isOutdated
                                                                               ? const Color(
                                                                                 0xff6A4800,

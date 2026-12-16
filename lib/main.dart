@@ -149,6 +149,26 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   // ✅ نحتفظ بمرجع للـ cubit عشان نقدر ننادي resyncToken() عليه لما الاب يرجع من الخلفية
   NotificationCubit? _notificationCubit;
+
+  // ✅ لما الشاشة تلف، أعد بناء الـ ScreenUtilInit بالـ designSize الجديد
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  // ✅ Portrait: نفس الـ designSize القديم (مفيش تغيير)
+  // ✅ Landscape: scale واحد للعرض والارتفاع (.w = .h = .sp) بدل 3.4 و 1.0
+  Size _designSizeFor(BuildContext context) {
+    final view = View.of(context);
+    final screen = view.physicalSize / view.devicePixelRatio;
+
+    if (screen.width <= screen.height) return const Size(375, 812); // portrait
+
+    // التابلت 800 → 1.6 (قريب من حجم الخط في portrait) | الموبايل ~0.96
+    final s = (screen.shortestSide / 375).clamp(0.85, 1.6);
+    return Size(screen.width / s, screen.height / s);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -210,11 +230,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ],
       child: BlocBuilder<ThemeCubit, ThemeMode>(
         builder: (context, themeMode) {
+          final designSize = _designSizeFor(context);
+          final isLandscape = designSize.width > designSize.height;
+
           return ScreenUtilInit(
-            designSize: const Size(375, 812),
+            designSize: designSize, // ✅ بدل const Size(375, 812)
             minTextAdapt: true,
-            splitScreenMode: true,
+            // ✅ في landscape بيعمل max(الارتفاع, 700) فبيكبّر الارتفاع في الموبايل
+            splitScreenMode: !isLandscape,
             builder: (_, __) {
+              // ... باقي الكود زي ما هو (NoInternetWrapper → MaterialApp)
               return NoInternetWrapper(
                 child: MaterialApp(
                   title: 'Realatix CRM',

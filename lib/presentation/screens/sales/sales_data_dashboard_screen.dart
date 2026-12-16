@@ -1,12 +1,8 @@
 // ignore_for_file: file_names, camel_case_types, deprecated_member_use, avoid_print, use_build_context_synchronously
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
-import 'package:homewalkers_app/core/utils/dialog_utils.dart';
 import 'package:homewalkers_app/data/data_sources/get_sales_dashboard_count_api_service.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/all_request_leads_screen.dart';
 import 'package:homewalkers_app/presentation/screens/request_leads_screen.dart';
@@ -18,45 +14,10 @@ import 'package:homewalkers_app/presentation/viewModels/sales/cubit/sales_dashbo
 import 'package:homewalkers_app/presentation/viewModels/sales/notifications/notifications_cubit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// ───────────── ألوان الكروت (نفس الألوان القديمة بالظبط، مختصرة) ─────────────
 Color _getIconBgColor(String title) {
-  switch (title.toLowerCase()) {
-    case 'leads':
-      return const Color(0xFFE8F0FE);
-    case 'sales':
-      return const Color(0xFFFFF8E6);
-    case 'fresh':
-      return const Color(0xFFE8F0FE);
-    case 'follow up':
-    case 'follow':
-      return const Color(0xFFE8F0FE);
-    case 'follow after meeting':
-    case 'long follow':
-      return const Color(0xFFE8F0FE);
-    case 'interested':
-      return const Color(0xFFE8F0FE);
-    case 'not interested':
-      return const Color(0xFFE8F0FE);
-    case 'done deal':
-      return const Color(0xFFE8F0FE);
-    case 'no answer':
-      return const Color(0xFFE8F0FE);
-    case 'transfer':
-      return const Color(0xFFE8F0FE);
-    case 'pending':
-      return const Color(0xFFE8F0FE);
-    case 'meeting':
-      return const Color(0xFFE8F0FE);
-    case 'cancel meeting':
-      return const Color(0xFFE8F0FE);
-    case 'assigned':
-      return const Color(0xFFE8F0FE);
-    case 'delivered':
-      return const Color(0xFFE8F0FE);
-    case 'data centre':
-      return const Color(0xFFE8F0FE);
-    default:
-      return const Color(0xFFE8F0FE);
-  }
+  if (title.toLowerCase() == 'sales') return const Color(0xFFFFF8E6);
+  return const Color(0xFFE8F0FE);
 }
 
 Color _getIconColor(String title) {
@@ -65,36 +26,8 @@ Color _getIconColor(String title) {
       return const Color(0xFF2563EB);
     case 'sales':
       return const Color(0xFFF59E0B);
-    case 'fresh':
-      return const Color(0xFF003178);
-    case 'follow up':
-    case 'follow':
-      return const Color(0xFF003178);
-    case 'follow after meeting':
-    case 'long follow':
-      return const Color(0xFF003178);
-    case 'interested':
-      return const Color(0xFF003178);
-    case 'not interested':
-      return const Color(0xFF003178);
-    case 'done deal':
-      return const Color(0xFF003178);
-    case 'no answer':
-      return const Color(0xFF003178);
-    case 'transfer':
-      return const Color(0xFF003178);
-    case 'pending':
-      return const Color(0xFF003178);
-    case 'meeting':
-      return const Color(0xFF003178);
-    case 'cancel meeting':
-      return const Color(0xFF003178);
-    case 'assigned':
-      return const Color(0xFF003178);
     case 'delivered':
       return const Color(0xFF16A34A);
-    case 'data centre':
-      return const Color(0xFF003178);
     default:
       return const Color(0xFF003178);
   }
@@ -102,22 +35,10 @@ Color _getIconColor(String title) {
 
 Color _getProgressColor(String title) {
   switch (title.toLowerCase()) {
-    case 'fresh':
-    case 'no answer':
-    case 'cancel meeting':
-      return const Color(0xFF003178);
     case 'sales':
       return const Color(0xFFF59E0B);
-    case 'follow after meeting':
-    case 'long follow':
-    case 'meeting':
-    case 'assigned':
-    case 'delivered':
-      return const Color(0xFF003178);
     case 'not interested':
       return Colors.black;
-    case 'pending':
-      return const Color(0xFF003178);
     default:
       return const Color(0xFF003178);
   }
@@ -134,21 +55,17 @@ class SalesDataDashboardScreen extends StatefulWidget {
 class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
     with WidgetsBindingObserver {
   String _userName = 'User';
-
   late SalesDashboardCubit _dashboardCubit;
 
-  late bool isTabletDevice;
-  late double tabletScale;
-  late double tabletFontScale;
-  late double tabletWidthScale;
-  late double tabletHeightScale;
+  // ✅ بيتحدّثوا في كل build حسب الشاشة الحالية (portrait / landscape)
+  bool _tablet = false;
+  double _scale = 1.0;
+  double _s(double v) => v * _scale; // بديل .w / .h / .sp / .r
 
   @override
   void initState() {
     super.initState();
-
     WidgetsBinding.instance.addObserver(this);
-
     _checkAuth();
 
     _dashboardCubit = SalesDashboardCubit(SalesDashboardApiService());
@@ -158,52 +75,23 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
     });
 
     context.read<NotificationCubit>().initNotifications();
-    context.read<NotificationCubit>().fetchNotifications(); // ✅ ضيف السطر ده
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-
-    _initializeResponsiveVariables();
+    context.read<NotificationCubit>().fetchNotifications();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       Future.delayed(const Duration(milliseconds: 300), () {
+        if (!mounted) return;
         _dashboardCubit.fetchDashboardDataCount();
-        context
-            .read<NotificationCubit>()
-            .fetchNotifications(); // ✅ ضيف السطر ده
+        context.read<NotificationCubit>().fetchNotifications();
       });
     }
   }
 
-  void _initializeResponsiveVariables() {
-    final data = MediaQuery.of(context);
-
-    final physicalSize = data.size;
-
-    final diagonal = math.sqrt(
-      math.pow(physicalSize.width, 2) + math.pow(physicalSize.height, 2),
-    );
-
-    final inches = diagonal / (data.devicePixelRatio * 160);
-
-    isTabletDevice = inches >= 7.0;
-
-    tabletScale = isTabletDevice ? 0.85 : 1.0;
-    tabletFontScale = isTabletDevice ? 0.85 : 1.0;
-    tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
-    tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
-  }
-
   Future<void> _checkAuth() async {
     final prefs = await SharedPreferences.getInstance();
-
     final name = prefs.getString('name');
-
     if (mounted) {
       setState(() {
         _userName = name ?? 'User';
@@ -214,17 +102,26 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-
     _dashboardCubit.close();
-
     super.dispose();
   }
 
+  // ✅ Grid واحد: الأعمدة تلقائي من العرض (موبايل 2 | تابلت 3 طولي | 4 عرضي)
+  // وارتفاع الكارت ثابت → مفيش overflow ولا تشوه
+  SliverGridDelegate get _gridDelegate =>
+      SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: _tablet ? 320 : 200,
+        crossAxisSpacing: _s(8),
+        mainAxisSpacing: _s(8),
+        mainAxisExtent: _s(80), // = المحتوى بالظبط (10 + 42 + 18 + 4 + 4)
+      );
+
   @override
   Widget build(BuildContext context) {
-    final isLargeTablet = ResponsiveHelper.isLargeTablet(context);
-
-    final isTablet = ResponsiveHelper.isTablet(context);
+    final shortest = MediaQuery.of(context).size.shortestSide;
+    // ✅ التابلت = أقصر ضلع 600+ ، والـ scale ثابت في الاتجاهين
+    _tablet = shortest >= 600;
+    _scale = _tablet ? 1.0 : (shortest / 375).clamp(0.85, 1.15);
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -238,7 +135,7 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
         appBar: AppBar(
           backgroundColor: isDark ? Constants.backgroundDarkmode : Colors.white,
           elevation: 0,
-          toolbarHeight: isTablet ? 90 : 80,
+          toolbarHeight: _s(_tablet ? 90 : 80),
           automaticallyImplyLeading: false,
           leading: Padding(
             padding: const EdgeInsets.only(left: 8.0),
@@ -260,43 +157,44 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
           ),
           title: Row(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _userName,
-                    style: TextStyle(
-                      fontSize: isTablet ? 18 : 16,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-
-                  const SizedBox(height: 2),
-
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Constants.maincolor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Sales',
+              // ✅ Expanded: الاسم الطويل يتقص بدل ما يزق الأيقونات
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _userName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Constants.maincolor,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
+                        fontSize: _s(_tablet ? 18 : 16),
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white : Colors.black87,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Constants.maincolor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Sales',
+                        style: TextStyle(
+                          color: Constants.maincolor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-
-              const Spacer(),
               _iconBox(Icons.history, () {
                 Navigator.push(
                   context,
@@ -305,21 +203,17 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                   ),
                 );
               }),
+              SizedBox(width: _s(6)),
               BlocBuilder<NotificationCubit, NotificationState>(
                 builder: (context, notifState) {
-                  return _iconBox(
-                    Icons.notifications_none,
-                    () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder:
-                              (context) => const SalesNotificationsScreen(),
-                        ),
-                      );
-                    },
-                    badgeCount: notifState.unreadCount, // ✅
-                  );
+                  return _iconBox(Icons.notifications_none, () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SalesNotificationsScreen(),
+                      ),
+                    );
+                  }, badgeCount: notifState.unreadCount);
                 },
               ),
             ],
@@ -334,32 +228,37 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: isTablet ? 32 : 20,
-                  vertical: 20,
+                  horizontal: _s(_tablet ? 32 : 20),
+                  vertical: _s(20),
                 ),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     Row(
                       children: [
-                        Text(
-                          'Data Centre Dashboard',
-                          style: TextStyle(
-                            fontSize: isTablet ? 24 : 20,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : Colors.black87,
+                        // ✅ Flexible: العنوان ما يعملش overflow على الشاشات الضيقة
+                        Flexible(
+                          child: Text(
+                            'Data Centre Dashboard',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: _s(_tablet ? 24 : 20),
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.white : Colors.black87,
+                            ),
                           ),
                         ),
-
                         const SizedBox(width: 8),
-
                         Text(
                           '👋',
-                          style: TextStyle(fontSize: isTablet ? 28 : 24),
+                          style: TextStyle(fontSize: _s(_tablet ? 28 : 24)),
                         ),
                       ],
                     ),
 
                     const SizedBox(height: 12),
+
+                    // ── Request Leads button ──
                     Container(
                       width: double.infinity,
                       decoration: BoxDecoration(
@@ -368,7 +267,7 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
-                        borderRadius: BorderRadius.circular(16.r),
+                        borderRadius: BorderRadius.circular(_s(16)),
                         boxShadow: [
                           BoxShadow(
                             color: const Color(0xFF003178).withOpacity(0.15),
@@ -380,7 +279,7 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(16.r),
+                          borderRadius: BorderRadius.circular(_s(16)),
                           onTap: () async {
                             final shouldRefresh = await Navigator.push(
                               context,
@@ -391,53 +290,43 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
 
                             if (shouldRefresh == true && mounted) {
                               await _dashboardCubit.fetchDashboardDataCount();
-
                               setState(() {});
                             }
                           },
                           child: Padding(
                             padding: EdgeInsets.symmetric(
-                              horizontal: 16.w,
-                              vertical: 10.h,
+                              horizontal: _s(16),
+                              vertical: _s(10),
                             ),
                             child: Row(
                               children: [
                                 Container(
-                                  padding: EdgeInsets.all(10.r),
+                                  padding: EdgeInsets.all(_s(10)),
                                   decoration: BoxDecoration(
                                     color: Colors.white.withOpacity(0.12),
-                                    borderRadius: BorderRadius.circular(12.r),
+                                    borderRadius: BorderRadius.circular(_s(12)),
                                   ),
                                   child: Icon(
                                     Icons.add_chart_rounded,
                                     color: Colors.white,
-                                    size: 22.sp,
+                                    size: _s(22),
                                   ),
                                 ),
-
-                                SizedBox(width: 14.w),
-
+                                SizedBox(width: _s(14)),
                                 Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Request Leads',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 16.sp,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
+                                  child: Text(
+                                    'Request Leads',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: _s(16),
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-
                                 Icon(
                                   Icons.arrow_forward_ios_rounded,
                                   color: Colors.white,
-                                  size: 18.sp,
+                                  size: _s(18),
                                 ),
                               ],
                             ),
@@ -446,6 +335,8 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                       ),
                     ),
                     const SizedBox(height: 15),
+
+                    // ── Cards ──
                     BlocBuilder<SalesDashboardCubit, SalesDashboardState>(
                       builder: (context, state) {
                         if (state is SalesDashboardLoading) {
@@ -463,9 +354,7 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                                   ),
                                 ],
                               ),
-
                               const SizedBox(height: 24),
-
                               const Center(child: CircularProgressIndicator()),
                             ],
                           );
@@ -475,14 +364,12 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                           return Center(
                             child: Column(
                               children: [
-                                Icon(
+                                const Icon(
                                   Icons.error_outline,
                                   size: 48,
                                   color: Colors.grey,
                                 ),
-
                                 const SizedBox(height: 12),
-
                                 Text(
                                   "No Data Found",
                                   style: TextStyle(
@@ -506,23 +393,7 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                               state.data.data?.summary?.totalLeads ?? 0;
 
                           return GridView.builder(
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount:
-                                      isLargeTablet
-                                          ? 4
-                                          : isTablet
-                                          ? 3
-                                          : 2,
-                                  crossAxisSpacing: (8 * tabletWidthScale).w,
-                                  mainAxisSpacing: (8 * tabletHeightScale).h,
-                                  childAspectRatio:
-                                      isLargeTablet
-                                          ? 1.85
-                                          : isTablet
-                                          ? 1.75
-                                          : 2,
-                                ),
+                            gridDelegate: _gridDelegate,
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: stages.length + 1, // +1 for Leads card
@@ -604,30 +475,27 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
     final Widget button = Container(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular((12 * tabletScale).r),
+        borderRadius: BorderRadius.circular(_s(12)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
-            spreadRadius: (1 * tabletScale).r,
-            blurRadius: (10 * tabletScale).r,
+            spreadRadius: _s(1),
+            blurRadius: _s(10),
           ),
         ],
       ),
       child: IconButton(
         icon: Icon(
           icon,
-          size: (24 * tabletFontScale).sp,
+          size: _s(24),
           color:
               Theme.of(context).brightness == Brightness.light
                   ? Constants.mainlightmodecolor
                   : Constants.mainDarkmodecolor,
         ),
         onPressed: onPressed,
-        padding: EdgeInsets.all((8 * tabletScale).r),
-        constraints: BoxConstraints(
-          minWidth: (40 * tabletWidthScale).w,
-          minHeight: (40 * tabletHeightScale).h,
-        ),
+        padding: EdgeInsets.all(_s(8)),
+        constraints: BoxConstraints(minWidth: _s(40), minHeight: _s(40)),
       ),
     );
 
@@ -643,14 +511,11 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
           right: -2,
           top: -2,
           child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: (5 * tabletScale).r,
-              vertical: (2 * tabletScale).r,
-            ),
-            constraints: BoxConstraints(minWidth: (18 * tabletScale).r),
+            padding: EdgeInsets.symmetric(horizontal: _s(5), vertical: _s(2)),
+            constraints: BoxConstraints(minWidth: _s(18)),
             decoration: BoxDecoration(
               color: Colors.red,
-              borderRadius: BorderRadius.circular((10 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(10)),
               border: Border.all(color: Colors.white, width: 1.2),
             ),
             child: Text(
@@ -658,7 +523,7 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white,
-                fontSize: (9 * tabletFontScale).sp,
+                fontSize: _s(9),
                 fontWeight: FontWeight.w700,
                 height: 1,
               ),
@@ -712,10 +577,12 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
         selectedIcon = Icons.hourglass_empty_rounded;
         break;
       case 'done deal':
-        selectedIcon = Icons.celebration;
-        break;
       case 'eoi':
         selectedIcon = Icons.celebration;
+        break;
+      case 'daily calls':
+      case 'daily call':
+        selectedIcon = Icons.event_repeat_rounded; // 🔁 يومي
         break;
       case 'cancel meeting':
         selectedIcon = Icons.cancel_rounded;
@@ -748,26 +615,21 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular((14 * tabletScale).r),
+      borderRadius: BorderRadius.circular(_s(14)),
       child: Container(
-        // لـ:
-        padding: EdgeInsets.fromLTRB(
-          (10 * tabletScale).r,
-          (10 * tabletScale).r,
-          (10 * tabletScale).r,
-          (4 * tabletScale).r,
-        ),
+        // نفس الـ padding الأصلي (4 تحت)
+        padding: EdgeInsets.fromLTRB(_s(10), _s(10), _s(10), _s(4)),
         decoration: BoxDecoration(
           color: isDarkMode ? const Color(0xff1e1e1e) : Colors.white,
-          borderRadius: BorderRadius.circular((14 * tabletScale).r),
+          borderRadius: BorderRadius.circular(_s(14)),
           boxShadow: [
             BoxShadow(
               color:
                   isDarkMode
                       ? Colors.black.withOpacity(0.2)
                       : Colors.black.withOpacity(0.05),
-              blurRadius: (6 * tabletScale).r,
-              offset: Offset(0, (2 * tabletHeightScale).h),
+              blurRadius: _s(6),
+              offset: Offset(0, _s(2)),
             ),
           ],
         ),
@@ -780,22 +642,16 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Icon box
                 Container(
-                  height: (40 * tabletHeightScale).h,
-                  width: (40 * tabletWidthScale).w,
+                  height: _s(40),
+                  width: _s(40),
                   decoration: BoxDecoration(
                     color: isDarkMode ? iconColor.withOpacity(0.15) : iconBg,
-                    borderRadius: BorderRadius.circular((10 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(_s(10)),
                   ),
-                  child: Icon(
-                    selectedIcon,
-                    color: iconColor,
-                    size: (20 * tabletFontScale).sp,
-                  ),
+                  child: Icon(selectedIcon, color: iconColor, size: _s(20)),
                 ),
-                SizedBox(width: (8 * tabletWidthScale).w),
-                // Title + Number
+                SizedBox(width: _s(8)),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -804,19 +660,21 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                       Text(
                         title.toUpperCase(),
                         style: TextStyle(
-                          fontSize: (8.5 * tabletFontScale).sp,
+                          fontSize: _s(9),
                           color: isDarkMode ? Colors.white54 : Colors.blueGrey,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.3,
+                          height: 1.1,
                         ),
+                        // ✅ سطرين بدل سطر مقطوع
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
                       ),
-                      SizedBox(height: (2 * tabletHeightScale).h),
+                      SizedBox(height: _s(2)),
                       Text(
                         number.isEmpty ? '0' : number,
                         style: TextStyle(
-                          fontSize: (18 * tabletFontScale).sp,
+                          fontSize: _s(18),
                           color:
                               isDarkMode
                                   ? Colors.white
@@ -830,13 +688,13 @@ class _SalesDataDashboardScreenState extends State<SalesDataDashboardScreen>
                 ),
               ],
             ),
-            SizedBox(height: (18 * tabletHeightScale).h),
-            // ── Progress Bar ──────────────────────────
+            SizedBox(height: _s(18)),
+            // ── Progress Bar ──
             ClipRRect(
-              borderRadius: BorderRadius.circular((4 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(4)),
               child: LinearProgressIndicator(
                 value: progress,
-                minHeight: (4 * tabletHeightScale).h,
+                minHeight: _s(4),
                 backgroundColor: Colors.grey.withOpacity(0.15),
                 valueColor: AlwaysStoppedAnimation<Color>(progressColor),
               ),

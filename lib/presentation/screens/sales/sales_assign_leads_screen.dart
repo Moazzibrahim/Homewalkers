@@ -360,7 +360,8 @@ class _SalesAssignLeadsScreenState extends State<SalesAssignLeadsScreen> {
                         ),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: isLargeTablet ? 2 : 1,
-                          childAspectRatio: isLargeTablet ? 4.5 : 4,
+                          mainAxisExtent:
+                              76, // ✅ ارتفاع ثابت بدل childAspectRatio
                           crossAxisSpacing: 16,
                           mainAxisSpacing: 12,
                         ),

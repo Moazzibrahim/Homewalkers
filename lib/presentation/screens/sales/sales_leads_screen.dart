@@ -1662,6 +1662,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
             leadStagetype == "No Answer" ||
             leadStagetype == "Meeting" ||
             leadStagetype == "No Stage" ||
+            leadStagetype == "Daily Calls" ||
             leadStagetype == "Interested") &&
         isOutdated) {
       leftBarColor = Colors.red;
@@ -1698,6 +1699,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
             leadStagetype == "No Stage" ||
             leadStagetype == "Meeting" ||
             leadStagetype == "No Answer" ||
+            leadStagetype == "Daily Calls" ||
             leadStagetype == "Interested") &&
         isOutdated;
 

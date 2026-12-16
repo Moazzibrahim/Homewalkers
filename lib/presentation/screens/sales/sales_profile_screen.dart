@@ -237,28 +237,35 @@ class _SalesProfileScreenState extends State<SalesProfileScreen> {
               MaterialPageRoute(builder: (context) => SalesTabsScreen()),
             ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-        children: [
-          _buildHeader(context, main, cardBg),
-          const SizedBox(height: 10),
-          _sectionLabel("SECURITY & STATUS", context),
-          const SizedBox(height: 10),
-          _buildStatusCard(context, main, surface),
-          const SizedBox(height: 12),
-          _buildDatesCard(context, main),
-          const SizedBox(height: 14),
-          _sectionLabel("CONNECTIVITY", context),
-          const SizedBox(height: 10),
-          _buildConnectivityCard(context, main, cardBg, surface),
-          const SizedBox(height: 14),
-          _sectionLabel("INTERFACE", context),
-          const SizedBox(height: 10),
-          _buildDarkModeCard(context, main),
-          const SizedBox(height: 14),
-          _buildSignOutButton(context),
-          const SizedBox(height: 16),
-        ],
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: 700,
+          ), // ✅ عرض مريح للقراءة
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            children: [
+              _buildHeader(context, main, cardBg),
+              const SizedBox(height: 10),
+              _sectionLabel("SECURITY & STATUS", context),
+              const SizedBox(height: 10),
+              _buildStatusCard(context, main, surface),
+              const SizedBox(height: 12),
+              _buildDatesCard(context, main),
+              const SizedBox(height: 14),
+              _sectionLabel("CONNECTIVITY", context),
+              const SizedBox(height: 10),
+              _buildConnectivityCard(context, main, cardBg, surface),
+              const SizedBox(height: 14),
+              _sectionLabel("INTERFACE", context),
+              const SizedBox(height: 10),
+              _buildDarkModeCard(context, main),
+              const SizedBox(height: 14),
+              _buildSignOutButton(context),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
       ),
     );
   }

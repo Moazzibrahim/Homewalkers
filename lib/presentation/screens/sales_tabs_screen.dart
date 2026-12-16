@@ -17,13 +17,23 @@ import 'package:homewalkers_app/presentation/viewModels/sales/auth/auth_cubit.da
 import 'package:homewalkers_app/presentation/viewModels/sales/notifications/notifications_cubit.dart';
 
 // ─────────────────────────────────────────────
-// SharedSalesNavBar - بدون FAB خالص
+// SharedSalesNavBar
+// ✅ بقى بيتكبّر على التابلت ومحدود العرض (مش بيتمطّط على كل الشاشة في landscape)
+// ✅ فيه onTap اختياري: لو اتبعت بيتحرك جوه الـ PageView بدل pushReplacement
+//    (SalesTabsScreen بقى بيستخدم نفس الـ widget، مفيش كود متكرر)
 // ─────────────────────────────────────────────
 class SharedSalesNavBar extends StatelessWidget {
   final int currentIndex;
-  const SharedSalesNavBar({super.key, required this.currentIndex});
+  final ValueChanged<int>? onTap;
+  const SharedSalesNavBar({super.key, required this.currentIndex, this.onTap});
 
   void _onTap(BuildContext context, int index) {
+    // داخل الـ tabs: بس غيّر الصفحة
+    if (onTap != null) {
+      onTap!(index);
+      return;
+    }
+
     if (index == currentIndex) return;
 
     Widget page;
@@ -68,7 +78,12 @@ class SharedSalesNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // ✅ Container بسيط بدون Stack أو FAB
+    // ✅ shortestSide ثابت في portrait/landscape → التابلت = 600 فأكتر
+    final bool tablet = MediaQuery.of(context).size.shortestSide >= 600;
+    final double barHeight = tablet ? 74 : 66;
+    final double iconSize = tablet ? 30 : 24;
+    final double fontSize = tablet ? 12 : 10;
+
     return Container(
       decoration: BoxDecoration(
         color: isDark ? Colors.black : Colors.white,
@@ -82,44 +97,58 @@ class SharedSalesNavBar extends StatelessWidget {
       ),
       child: SafeArea(
         child: Container(
-          height: 66,
+          height: barHeight,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildNavItem(
-                context,
-                0,
-                Icons.dashboard_outlined,
-                Icons.dashboard,
-                'DASHBOARD',
-                isDark,
+          // ✅ الأيقونات متتمطّطش على عرض 1280 في landscape
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildNavItem(
+                    context,
+                    0,
+                    Icons.dashboard_outlined,
+                    Icons.dashboard,
+                    'DASHBOARD',
+                    isDark,
+                    iconSize,
+                    fontSize,
+                  ),
+                  _buildNavItem(
+                    context,
+                    1,
+                    Icons.people_outline,
+                    Icons.people,
+                    'LEADS',
+                    isDark,
+                    iconSize,
+                    fontSize,
+                  ),
+                  _buildNavItem(
+                    context,
+                    2,
+                    Icons.assignment_outlined,
+                    Icons.assignment,
+                    'ASSIGN',
+                    isDark,
+                    iconSize,
+                    fontSize,
+                  ),
+                  _buildNavItem(
+                    context,
+                    3,
+                    Icons.person_outline,
+                    Icons.person,
+                    'PROFILE',
+                    isDark,
+                    iconSize,
+                    fontSize,
+                  ),
+                ],
               ),
-              _buildNavItem(
-                context,
-                1,
-                Icons.people_outline,
-                Icons.people,
-                'LEADS',
-                isDark,
-              ),
-              _buildNavItem(
-                context,
-                2,
-                Icons.assignment_outlined,
-                Icons.assignment,
-                'ASSIGN',
-                isDark,
-              ),
-              _buildNavItem(
-                context,
-                3,
-                Icons.person_outline,
-                Icons.person,
-                'PROFILE',
-                isDark,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -133,8 +162,14 @@ class SharedSalesNavBar extends StatelessWidget {
     IconData activeIcon,
     String label,
     bool isDark,
+    double iconSize,
+    double fontSize,
   ) {
     final bool isActive = currentIndex == index;
+    final Color color =
+        isActive
+            ? Constants.mainlightmodecolor
+            : (isDark ? Colors.grey[400]! : Colors.grey[600]!);
 
     return GestureDetector(
       onTap: () => _onTap(context, index),
@@ -145,23 +180,13 @@ class SharedSalesNavBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              isActive ? activeIcon : icon,
-              color:
-                  isActive
-                      ? Constants.mainlightmodecolor
-                      : (isDark ? Colors.grey[400] : Colors.grey[600]),
-              size: 24,
-            ),
+            Icon(isActive ? activeIcon : icon, color: color, size: iconSize),
             const SizedBox(height: 4),
             Text(
               label,
               style: TextStyle(
-                color:
-                    isActive
-                        ? Constants.mainlightmodecolor
-                        : (isDark ? Colors.grey[400] : Colors.grey[600]),
-                fontSize: 10,
+                color: color,
+                fontSize: fontSize,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
                 letterSpacing: 0.5,
               ),
@@ -192,7 +217,7 @@ class _TabsScreenState extends State<SalesTabsScreen> {
   @override
   void initState() {
     super.initState();
-    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
+    _waUnread = WaUnreadCubit(WaChatApi())..init();
     context.read<NotificationCubit>().initNotifications();
     print("init notifications called");
   }
@@ -200,7 +225,7 @@ class _TabsScreenState extends State<SalesTabsScreen> {
   @override
   void dispose() {
     _pageController.dispose();
-    _waUnread.close(); // 👈 جديد
+    _waUnread.close();
     super.dispose();
   }
 
@@ -227,9 +252,8 @@ class _TabsScreenState extends State<SalesTabsScreen> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // ── WhatsApp (فوق) ──
-          // ── WhatsApp (فوق) ──
           Stack(
-            clipBehavior: Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+            clipBehavior: Clip.none,
             children: [
               Container(
                 width: 56,
@@ -259,9 +283,7 @@ class _TabsScreenState extends State<SalesTabsScreen> {
                       MaterialPageRoute(
                         builder: (_) => const WhatsAppChatsScreen(),
                       ),
-                    ).then(
-                      (_) => _waUnread.refresh(),
-                    ); // 👈 حدّث الرقم لما ترجع
+                    ).then((_) => _waUnread.refresh());
                   },
                   child: const Icon(
                     Icons.chat_bubble_outline,
@@ -278,8 +300,7 @@ class _TabsScreenState extends State<SalesTabsScreen> {
                 child: BlocBuilder<WaUnreadCubit, int>(
                   bloc: _waUnread,
                   builder: (context, count) {
-                    if (count <= 0)
-                      return const SizedBox.shrink(); // مفيش رقم = مفيش badge
+                    if (count <= 0) return const SizedBox.shrink();
                     return Container(
                       constraints: const BoxConstraints(
                         minWidth: 20,
@@ -351,7 +372,6 @@ class _TabsScreenState extends State<SalesTabsScreen> {
 
       body: WillPopScope(
         onWillPop: () async => false,
-        // ✅ شيلنا الـ Stack والـ Column وخلينا PageView مباشرة
         child: PageView(
           physics: const NeverScrollableScrollPhysics(),
           controller: _pageController,
@@ -380,97 +400,10 @@ class _TabsScreenState extends State<SalesTabsScreen> {
         ),
       ),
 
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: isDarkMode ? Colors.black : Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          child: Container(
-            height: 66,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildNavItem(
-                  index: 0,
-                  icon: Icons.dashboard_outlined,
-                  activeIcon: Icons.dashboard,
-                  label: 'DASHBOARD',
-                ),
-                _buildNavItem(
-                  index: 1,
-                  icon: Icons.people_outline,
-                  activeIcon: Icons.people,
-                  label: 'LEADS',
-                ),
-                _buildNavItem(
-                  index: 2,
-                  icon: Icons.assignment_outlined,
-                  activeIcon: Icons.assignment,
-                  label: 'ASSIGN',
-                ),
-                _buildNavItem(
-                  index: 3,
-                  icon: Icons.person_outline,
-                  activeIcon: Icons.person,
-                  label: 'PROFILE',
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavItem({
-    required int index,
-    required IconData icon,
-    required IconData activeIcon,
-    required String label,
-  }) {
-    final bool isActive = _currentIndex == index;
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-
-    return GestureDetector(
-      onTap: () => _onTap(index),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isActive ? activeIcon : icon,
-              color:
-                  isActive
-                      ? Constants.mainlightmodecolor
-                      : (isDarkMode ? Colors.grey[400] : Colors.grey[600]),
-              size: 24,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color:
-                    isActive
-                        ? Constants.mainlightmodecolor
-                        : (isDarkMode ? Colors.grey[400] : Colors.grey[600]),
-                fontSize: 10,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
-        ),
+      // ✅ نفس الـ nav bar المشترك (بدل النسخة المتكررة)
+      bottomNavigationBar: SharedSalesNavBar(
+        currentIndex: _currentIndex,
+        onTap: _onTap,
       ),
     );
   }

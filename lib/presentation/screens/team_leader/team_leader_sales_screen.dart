@@ -2,7 +2,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/data_sources/team_leader/get_leads_count.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
@@ -15,7 +14,6 @@ import 'package:homewalkers_app/presentation/viewModels/team_leader/cubit/get_le
 import 'package:homewalkers_app/presentation/widgets/custom_app_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
-import 'dart:math' as math;
 
 class TeamLeaderSalesScreen extends StatefulWidget {
   final bool showNavBar;
@@ -29,8 +27,17 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
   // 👈 cubit الـ badge (بيتعمل بس لو الـ FAB ظاهر)
   WaUnreadCubit? _waUnread;
 
-  // 👈 الـ controller اتنقل هنا (كان بيتعمل من جديد في كل build)
   final TextEditingController nameController = TextEditingController();
+
+  // ✅ اتنقلوا لـ initState: قبل كده كانوا بيتعملوا من جديد في كل build
+  // (يعني كل ما التابلت يلف الداتا كانت بتتحمل تاني)
+  late final GetLeadsCountInTeamLeaderCubit _countCubit;
+  late final Future<String> _userNameFuture;
+
+  // ✅ بيتحدّثوا في كل build حسب الشاشة الحالية (portrait / landscape)
+  bool _tablet = false;
+  double _scale = 1.0;
+  double _s(double v) => v * _scale; // بديل .w / .h / .sp / .r
 
   @override
   void initState() {
@@ -38,11 +45,15 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
     if (widget.showNavBar) {
       _waUnread = WaUnreadCubit(WaChatApi())..init();
     }
+    _countCubit = GetLeadsCountInTeamLeaderCubit(GetLeadsCountApiService())
+      ..fetchLeadsCount();
+    _userNameFuture = getCurrentUserName();
   }
 
   @override
   void dispose() {
     _waUnread?.close();
+    _countCubit.close();
     nameController.dispose();
     super.dispose();
   }
@@ -52,36 +63,32 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
     return prefs.getString('name') ?? '';
   }
 
+  // ✅ الأعمدة تلقائي من العرض + ارتفاع كارت ثابت (مفيش مساحة فاضية ولا overflow)
+  SliverGridDelegate get _gridDelegate =>
+      SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 560, // تابلت: 2 طولي | 3 عرضي
+        crossAxisSpacing: _s(16),
+        mainAxisSpacing: _s(12),
+        // = المحتوى بالظبط (16*2 + 56 + 25 + 18) + هامش صغير
+        mainAxisExtent: _s(138),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    // ✅ كشف نوع الجهاز
-    final bool isTabletDevice = () {
-      final data = MediaQuery.of(context);
-      final physicalSize = data.size;
-      final diagonal = math.sqrt(
-        math.pow(physicalSize.width, 2) + math.pow(physicalSize.height, 2),
-      );
-      final inches = diagonal / (data.devicePixelRatio * 160);
-      return inches >= 7.0;
-    }();
+    final shortest = MediaQuery.of(context).size.shortestSide;
+    // ✅ التابلت = أقصر ضلع 600+ ، والـ scale ثابت في الاتجاهين
+    _tablet = shortest >= 600;
+    _scale = _tablet ? 1.0 : (shortest / 375).clamp(0.85, 1.15);
 
-    // ✅ عوامل التصغير حسب الجهاز
-    final double tabletScale = isTabletDevice ? 0.85 : 1.0;
-    final double tabletFontScale = isTabletDevice ? 0.9 : 1.0;
-    final double tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
-    final double tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     return FutureBuilder<String>(
-      future: getCurrentUserName(),
+      future: _userNameFuture,
       builder: (context, snapshot) {
         final currentUserName = snapshot.data ?? '';
 
-        return BlocProvider(
-          create:
-              (context) =>
-                  GetLeadsCountInTeamLeaderCubit(GetLeadsCountApiService())
-                    ..fetchLeadsCount(),
+        return BlocProvider.value(
+          value: _countCubit,
           child: BlocBuilder<
             GetLeadsCountInTeamLeaderCubit,
             GetLeadsCountInTeamLeaderState
@@ -99,10 +106,8 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             // ── WhatsApp (فوق) ──
-                            // ── WhatsApp (فوق) ──
                             Stack(
-                              clipBehavior:
-                                  Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+                              clipBehavior: Clip.none,
                               children: [
                                 Container(
                                   width: 56,
@@ -139,10 +144,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                                               (_) =>
                                                   const WhatsAppChatsScreen(),
                                         ),
-                                      ).then(
-                                        (_) => _waUnread?.refresh(),
-                                      ); // 👈 ?.
-                                      // 👈 حدّث الرقم لما ترجع
+                                      ).then((_) => _waUnread?.refresh());
                                     },
                                     child: const Icon(
                                       Icons.chat_bubble_outline,
@@ -159,7 +161,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                                     bloc: _waUnread,
                                     builder: (context, count) {
                                       if (count <= 0) {
-                                        return const SizedBox.shrink(); // مفيش رقم = مفيش badge
+                                        return const SizedBox.shrink();
                                       }
                                       return Container(
                                         constraints: const BoxConstraints(
@@ -263,13 +265,13 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                 ),
                 body: Column(
                   children: [
-                    // 🔍 Search Bar - نفس ديزاين Admin
+                    // 🔍 Search Bar
                     Padding(
                       padding: EdgeInsets.fromLTRB(
-                        (16 * tabletWidthScale).w,
-                        (16 * tabletHeightScale).h,
-                        (16 * tabletWidthScale).w,
-                        (8 * tabletHeightScale).h,
+                        _s(16),
+                        _s(16),
+                        _s(16),
+                        _s(8),
                       ),
                       child: Container(
                         decoration: BoxDecoration(
@@ -277,9 +279,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                               Theme.of(context).brightness == Brightness.light
                                   ? const Color(0xffE6E8EB)
                                   : const Color(0xff333333),
-                          borderRadius: BorderRadius.circular(
-                            (10 * tabletScale).r,
-                          ),
+                          borderRadius: BorderRadius.circular(_s(10)),
                         ),
                         child: TextField(
                           controller: nameController,
@@ -288,22 +288,22 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                                 .read<GetLeadsCountInTeamLeaderCubit>()
                                 .filterSalesByName(value);
                           },
-                          style: TextStyle(fontSize: (14 * tabletFontScale).sp),
+                          style: TextStyle(fontSize: _s(14)),
                           decoration: InputDecoration(
                             hintText: 'Search sales agents by name...',
                             hintStyle: TextStyle(
                               color: const Color(0xff737783),
-                              fontSize: (14 * tabletFontScale).sp,
+                              fontSize: _s(14),
                             ),
                             prefixIcon: Icon(
                               Icons.search,
                               color: const Color(0xff737783),
-                              size: (20 * tabletFontScale).sp,
+                              size: _s(20),
                             ),
                             border: InputBorder.none,
                             contentPadding: EdgeInsets.symmetric(
-                              horizontal: (16 * tabletWidthScale).w,
-                              vertical: (14 * tabletHeightScale).h,
+                              horizontal: _s(16),
+                              vertical: _s(14),
                             ),
                           ),
                         ),
@@ -314,14 +314,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                       child: Builder(
                         builder: (context) {
                           if (state is GetLeadsCountInTeamLeaderLoading) {
-                            return _buildShimmerList(
-                              context,
-                              isTabletDevice,
-                              tabletScale,
-                              tabletFontScale,
-                              tabletWidthScale,
-                              tabletHeightScale,
-                            );
+                            return _buildShimmerList(context);
                           } else if (state is GetLeadsCountInTeamLeaderLoaded) {
                             final salesList = state.data.data;
 
@@ -330,77 +323,56 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                                 child: Text(
                                   'No sales agents found',
                                   style: TextStyle(
-                                    fontSize: (14 * tabletFontScale).sp,
+                                    fontSize: _s(14),
                                     color: Colors.grey,
                                   ),
                                 ),
                               );
                             }
-                            if (isTabletDevice) {
+
+                            Widget cardAt(int index) {
+                              final item = salesList[index];
+                              final isMe =
+                                  item.salesName?.trim().toLowerCase() ==
+                                  currentUserName.trim().toLowerCase();
+                              return _buildSalesCard(
+                                item.salesName ?? 'No Name',
+                                item.totalLeads?.toInt() ?? 0,
+                                isMe,
+                                context,
+                                item.salesID,
+                              );
+                            }
+
+                            if (_tablet) {
                               return GridView.builder(
-                                padding: EdgeInsets.all((16 * tabletScale).r),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 2,
-                                      crossAxisSpacing:
-                                          (16 * tabletWidthScale).w,
-                                      mainAxisSpacing:
-                                          (16 * tabletHeightScale).h,
-                                      childAspectRatio: 1.8,
-                                    ),
+                                padding: EdgeInsets.all(_s(16)),
+                                gridDelegate: _gridDelegate,
                                 itemCount: salesList.length,
-                                itemBuilder: (context, index) {
-                                  final item = salesList[index];
-                                  final isMe =
-                                      item.salesName?.trim().toLowerCase() ==
-                                      currentUserName.trim().toLowerCase();
-                                  return _buildSalesCard(
-                                    item.salesName ?? 'No Name',
-                                    item.totalLeads?.toInt() ?? 0,
-                                    isMe,
-                                    context,
-                                    tabletScale,
-                                    tabletFontScale,
-                                    tabletWidthScale,
-                                    tabletHeightScale,
-                                    item.salesID, // ✅ أضفده
-                                  );
-                                },
+                                itemBuilder: (context, index) => cardAt(index),
                               );
                             } else {
                               return ListView.builder(
                                 padding: EdgeInsets.symmetric(
-                                  horizontal: (16 * tabletWidthScale).w,
-                                  vertical: (8 * tabletHeightScale).h,
+                                  horizontal: _s(16),
+                                  vertical: _s(8),
                                 ),
                                 itemCount: salesList.length,
-                                itemBuilder: (context, index) {
-                                  final item = salesList[index];
-                                  final isMe =
-                                      item.salesName?.trim().toLowerCase() ==
-                                      currentUserName.trim().toLowerCase();
-                                  return _buildSalesCard(
-                                    item.salesName ?? 'No Name',
-                                    item.totalLeads?.toInt() ?? 0,
-                                    isMe,
-                                    context,
-                                    tabletScale,
-                                    tabletFontScale,
-                                    tabletWidthScale,
-                                    tabletHeightScale,
-                                    item.salesID, // ✅ أضفده
-                                  );
-                                },
+                                itemBuilder:
+                                    (context, index) => Padding(
+                                      padding: EdgeInsets.only(bottom: _s(12)),
+                                      child: cardAt(index),
+                                    ),
                               );
                             }
                           } else if (state is GetLeadsCountInTeamLeaderError) {
                             return Center(
                               child: Padding(
-                                padding: EdgeInsets.all((16 * tabletScale).r),
+                                padding: EdgeInsets.all(_s(16)),
                                 child: Text(
                                   "Failed to load sales agents",
                                   style: TextStyle(
-                                    fontSize: (16 * tabletFontScale).sp,
+                                    fontSize: _s(16),
                                     color:
                                         Theme.of(context).brightness ==
                                                 Brightness.light
@@ -431,11 +403,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
     int leadsCount,
     bool isMe,
     BuildContext context,
-    double tabletScale,
-    double tabletFontScale,
-    double tabletWidthScale,
-    double tabletHeightScale,
-    String? salesId, // ✅ أضفده
+    String? salesId,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -448,8 +416,8 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
             .map((w) => w.isNotEmpty ? w[0].toUpperCase() : '')
             .join();
 
+    // ملحوظة: مفيش margin تحت الكارت هنا (الـ ListView بيحط Padding، والـ Grid بيستخدم mainAxisSpacing)
     return Container(
-      margin: EdgeInsets.only(bottom: (12 * tabletHeightScale).h),
       decoration: BoxDecoration(
         color:
             isMe
@@ -457,43 +425,44 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                     ? Constants.maincolor.withOpacity(0.1)
                     : Constants.maincolor.withOpacity(0.05))
                 : (isDark ? const Color(0xff1e1e1e) : Colors.white),
-        borderRadius: BorderRadius.circular((16 * tabletScale).r),
+        borderRadius: BorderRadius.circular(_s(16)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
-            blurRadius: (8 * tabletScale).r,
-            offset: Offset(0, (2 * tabletHeightScale).h),
+            blurRadius: _s(8),
+            offset: Offset(0, _s(2)),
           ),
         ],
       ),
       child: Padding(
-        padding: EdgeInsets.all((16 * tabletScale).r),
+        padding: EdgeInsets.all(_s(16)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             // ── Row: Avatar + Name + Leads ──
             Row(
               children: [
                 // Avatar
                 Container(
-                  width: (56 * tabletWidthScale).w,
-                  height: (56 * tabletHeightScale).h,
+                  width: _s(56),
+                  height: _s(56),
                   decoration: BoxDecoration(
                     color: Constants.maincolor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular((12 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(_s(12)),
                   ),
                   child: Center(
                     child: Text(
                       initials,
                       style: TextStyle(
-                        fontSize: (18 * tabletFontScale).sp,
+                        fontSize: _s(18),
                         fontWeight: FontWeight.bold,
                         color: Constants.maincolor,
                       ),
                     ),
                   ),
                 ),
-                SizedBox(width: (12 * tabletWidthScale).w),
+                SizedBox(width: _s(12)),
 
                 // Name + Role
                 Expanded(
@@ -504,7 +473,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                         TextSpan(
                           text: name,
                           style: TextStyle(
-                            fontSize: (15 * tabletFontScale).sp,
+                            fontSize: _s(15),
                             fontWeight: FontWeight.bold,
                             color:
                                 isDark ? Colors.white : const Color(0xFF0D1B2A),
@@ -516,7 +485,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                                       text: ' (Me)',
                                       style: TextStyle(
                                         color: Constants.maincolor,
-                                        fontSize: (13 * tabletFontScale).sp,
+                                        fontSize: _s(13),
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -526,11 +495,11 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      SizedBox(height: (2 * tabletHeightScale).h),
+                      SizedBox(height: _s(2)),
                       Text(
                         'Sales',
                         style: TextStyle(
-                          fontSize: (13 * tabletFontScale).sp,
+                          fontSize: _s(13),
                           color: Colors.grey[500],
                         ),
                       ),
@@ -541,20 +510,20 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                 // Leads Badge
                 Container(
                   padding: EdgeInsets.symmetric(
-                    horizontal: (12 * tabletWidthScale).w,
-                    vertical: (6 * tabletHeightScale).h,
+                    horizontal: _s(12),
+                    vertical: _s(6),
                   ),
                   decoration: BoxDecoration(
                     color:
                         isDark
                             ? Constants.maincolor.withOpacity(0.2)
                             : const Color(0xFFEEF2FF),
-                    borderRadius: BorderRadius.circular((20 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(_s(20)),
                   ),
                   child: Text(
                     '$leadsCount Leads',
                     style: TextStyle(
-                      fontSize: (13 * tabletFontScale).sp,
+                      fontSize: _s(13),
                       fontWeight: FontWeight.w600,
                       color: Constants.maincolor,
                     ),
@@ -565,15 +534,14 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
 
             // ── Divider ──
             Padding(
-              padding: EdgeInsets.symmetric(
-                vertical: (12 * tabletHeightScale).h,
-              ),
+              padding: EdgeInsets.symmetric(vertical: _s(12)),
               child: Divider(
                 height: 1,
                 color: isDark ? Colors.grey[800] : Colors.grey[100],
               ),
             ),
-            // ── Sales label row ──
+
+            // ── View Details ──
             InkWell(
               onTap: () {
                 Navigator.push(
@@ -583,7 +551,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                         (_) => TeamLeaderAssignScreen(
                           data: false,
                           transferfromdata: true,
-                          salesName: salesId, // ✅ بيجي من الـ parameter
+                          salesName: salesId,
                         ),
                   ),
                 );
@@ -593,15 +561,15 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                   Text(
                     'View Details',
                     style: TextStyle(
-                      fontSize: (14 * tabletFontScale).sp,
+                      fontSize: _s(14),
                       fontWeight: FontWeight.w600,
                       color: const Color(0xff003178),
                     ),
                   ),
-                  SizedBox(width: (4 * tabletWidthScale).w),
+                  SizedBox(width: _s(4)),
                   Icon(
                     Icons.chevron_right,
-                    size: (16 * tabletFontScale).sp,
+                    size: _s(16),
                     color: Constants.maincolor,
                   ),
                 ],
@@ -613,32 +581,22 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
     );
   }
 
-  Widget _buildShimmerList(
-    BuildContext context,
-    bool isTabletDevice,
-    double tabletScale,
-    double tabletFontScale,
-    double tabletWidthScale,
-    double tabletHeightScale,
-  ) {
+  Widget _buildShimmerList(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return ListView.builder(
-      padding: EdgeInsets.symmetric(
-        horizontal: (16 * tabletWidthScale).w,
-        vertical: (8 * tabletHeightScale).h,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: _s(16), vertical: _s(8)),
       itemCount: 6,
       itemBuilder: (context, index) {
         return Shimmer.fromColors(
           baseColor: isDark ? Colors.grey[800]! : Colors.grey[200]!,
           highlightColor: isDark ? Colors.grey[700]! : Colors.grey[100]!,
           child: Container(
-            margin: EdgeInsets.only(bottom: (12 * tabletHeightScale).h),
-            padding: EdgeInsets.all((16 * tabletScale).r),
+            margin: EdgeInsets.only(bottom: _s(12)),
+            padding: EdgeInsets.all(_s(16)),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular((16 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(16)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -646,54 +604,46 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                 Row(
                   children: [
                     Container(
-                      width: (56 * tabletWidthScale).w,
-                      height: (56 * tabletHeightScale).h,
+                      width: _s(56),
+                      height: _s(56),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(
-                          (12 * tabletScale).r,
-                        ),
+                        borderRadius: BorderRadius.circular(_s(12)),
                       ),
                     ),
-                    SizedBox(width: (12 * tabletWidthScale).w),
+                    SizedBox(width: _s(12)),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            height: (16 * tabletHeightScale).h,
+                            height: _s(16),
                             width: double.infinity,
                             color: Colors.white,
                           ),
-                          SizedBox(height: (6 * tabletHeightScale).h),
+                          SizedBox(height: _s(6)),
                           Container(
-                            height: (12 * tabletHeightScale).h,
-                            width: (80 * tabletWidthScale).w,
+                            height: _s(12),
+                            width: _s(80),
                             color: Colors.white,
                           ),
                         ],
                       ),
                     ),
                     Container(
-                      width: (80 * tabletWidthScale).w,
-                      height: (32 * tabletHeightScale).h,
+                      width: _s(80),
+                      height: _s(32),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(
-                          (20 * tabletScale).r,
-                        ),
+                        borderRadius: BorderRadius.circular(_s(20)),
                       ),
                     ),
                   ],
                 ),
-                SizedBox(height: (12 * tabletHeightScale).h),
+                SizedBox(height: _s(12)),
                 Container(height: 1, color: Colors.white),
-                SizedBox(height: (12 * tabletHeightScale).h),
-                Container(
-                  height: (13 * tabletHeightScale).h,
-                  width: (100 * tabletWidthScale).w,
-                  color: Colors.white,
-                ),
+                SizedBox(height: _s(12)),
+                Container(height: _s(13), width: _s(100), color: Colors.white),
               ],
             ),
           ),

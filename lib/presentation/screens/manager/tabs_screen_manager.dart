@@ -35,13 +35,13 @@ class _TabsScreenState extends State<TabsScreenManager> {
     super.initState();
     context.read<NotificationCubit>().initNotifications();
     print("init notifications called");
-    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
+    _waUnread = WaUnreadCubit(WaChatApi())..init();
   }
 
   @override
   void dispose() {
     _pageController.dispose();
-    _waUnread.close(); // 👈 جديد
+    _waUnread.close();
     super.dispose();
   }
 
@@ -55,6 +55,12 @@ class _TabsScreenState extends State<TabsScreenManager> {
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+    // ✅ shortestSide ثابت في portrait/landscape → التابلت = 600 فأكتر
+    final bool tablet = MediaQuery.of(context).size.shortestSide >= 600;
+    final double barHeight = tablet ? 74 : 66;
+    final double iconSize = tablet ? 30 : 24;
+    final double fontSize = tablet ? 12 : 10;
 
     return Scaffold(
       backgroundColor:
@@ -95,7 +101,6 @@ class _TabsScreenState extends State<TabsScreenManager> {
               ],
             ),
 
-            /// Floating Button نفس تصميم السيلز
             /// Floating Buttons: WhatsApp فوق + Add lead تحت
             Positioned(
               bottom: 12,
@@ -105,10 +110,8 @@ class _TabsScreenState extends State<TabsScreenManager> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   // ── WhatsApp (فوق) ──
-                  // ── WhatsApp (فوق) ──
                   Stack(
-                    clipBehavior:
-                        Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+                    clipBehavior: Clip.none,
                     children: [
                       Container(
                         width: 56,
@@ -138,9 +141,7 @@ class _TabsScreenState extends State<TabsScreenManager> {
                               MaterialPageRoute(
                                 builder: (_) => const WhatsAppChatsScreen(),
                               ),
-                            ).then(
-                              (_) => _waUnread.refresh(),
-                            ); // 👈 حدّث الرقم لما ترجع
+                            ).then((_) => _waUnread.refresh());
                           },
                           child: const Icon(
                             Icons.chat_bubble_outline,
@@ -157,9 +158,7 @@ class _TabsScreenState extends State<TabsScreenManager> {
                         child: BlocBuilder<WaUnreadCubit, int>(
                           bloc: _waUnread,
                           builder: (context, count) {
-                            if (count <= 0) {
-                              return const SizedBox.shrink(); // مفيش رقم = مفيش badge
-                            }
+                            if (count <= 0) return const SizedBox.shrink();
                             return Container(
                               constraints: const BoxConstraints(
                                 minWidth: 20,
@@ -239,7 +238,7 @@ class _TabsScreenState extends State<TabsScreenManager> {
         ),
       ),
 
-      /// Bottom Navigation نفس تصميم السيلز
+      /// Bottom Navigation
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: isDarkMode ? Colors.black : Colors.white,
@@ -253,39 +252,50 @@ class _TabsScreenState extends State<TabsScreenManager> {
         ),
         child: SafeArea(
           child: Container(
-            height: 66,
+            height: barHeight,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildNavItem(
-                  index: 0,
-                  icon: Icons.dashboard_outlined,
-                  activeIcon: Icons.dashboard,
-                  label: 'DASHBOARD',
+            // ✅ الأيقونات متتمطّطش على عرض 1280 في landscape
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildNavItem(
+                      index: 0,
+                      icon: Icons.dashboard_outlined,
+                      activeIcon: Icons.dashboard,
+                      label: 'DASHBOARD',
+                      iconSize: iconSize,
+                      fontSize: fontSize,
+                    ),
+                    _buildNavItem(
+                      index: 1,
+                      icon: Icons.people_outline,
+                      activeIcon: Icons.people,
+                      label: 'LEADS',
+                      iconSize: iconSize,
+                      fontSize: fontSize,
+                    ),
+                    _buildNavItem(
+                      index: 2,
+                      icon: Icons.groups_outlined,
+                      activeIcon: Icons.groups,
+                      label: 'TEAM LEADER',
+                      iconSize: iconSize,
+                      fontSize: fontSize,
+                    ),
+                    _buildNavItem(
+                      index: 3,
+                      icon: Icons.person_outline,
+                      activeIcon: Icons.person,
+                      label: 'PROFILE',
+                      iconSize: iconSize,
+                      fontSize: fontSize,
+                    ),
+                  ],
                 ),
-
-                _buildNavItem(
-                  index: 1,
-                  icon: Icons.people_outline,
-                  activeIcon: Icons.people,
-                  label: 'LEADS',
-                ),
-
-                _buildNavItem(
-                  index: 2,
-                  icon: Icons.groups_outlined,
-                  activeIcon: Icons.groups,
-                  label: 'TEAM LEADER',
-                ),
-
-                _buildNavItem(
-                  index: 3,
-                  icon: Icons.person_outline,
-                  activeIcon: Icons.person,
-                  label: 'PROFILE',
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -298,9 +308,15 @@ class _TabsScreenState extends State<TabsScreenManager> {
     required IconData icon,
     required IconData activeIcon,
     required String label,
+    required double iconSize,
+    required double fontSize,
   }) {
     final bool isActive = _currentIndex == index;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final Color color =
+        isActive
+            ? Constants.mainlightmodecolor
+            : (isDarkMode ? Colors.grey[400]! : Colors.grey[600]!);
 
     return GestureDetector(
       onTap: () => _onTap(index),
@@ -311,25 +327,13 @@ class _TabsScreenState extends State<TabsScreenManager> {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              isActive ? activeIcon : icon,
-              color:
-                  isActive
-                      ? Constants.mainlightmodecolor
-                      : (isDarkMode ? Colors.grey[400] : Colors.grey[600]),
-              size: 24,
-            ),
-
+            Icon(isActive ? activeIcon : icon, color: color, size: iconSize),
             const SizedBox(height: 4),
-
             Text(
               label,
               style: TextStyle(
-                color:
-                    isActive
-                        ? Constants.mainlightmodecolor
-                        : (isDarkMode ? Colors.grey[400] : Colors.grey[600]),
-                fontSize: 10,
+                color: color,
+                fontSize: fontSize,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
                 letterSpacing: 0.5,
               ),

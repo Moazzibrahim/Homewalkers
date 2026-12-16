@@ -1,10 +1,7 @@
-// ignore_for_file: file_names, camel_case_types, deprecated_member_use, use_build_context_synchronously
-
-import 'dart:math' as math;
+// ignore_for_file: file_names, camel_case_types, deprecated_member_use, use_build_context_synchronously, avoid_print
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/core/constants/event_handler.dart';
 import 'package:homewalkers_app/data/data_sources/meeting/get_meeting_comments.dart';
@@ -25,108 +22,25 @@ import 'package:homewalkers_app/presentation/viewModels/team_leader/cubit/cubit/
 import 'package:homewalkers_app/presentation/viewModels/team_leader/cubit/cubit/teamleader_dashboard_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// ───────────── ألوان الكروت (نفس الألوان القديمة بالظبط، مختصرة) ─────────────
 Color _getIconBgColor(String title) {
-  switch (title.toLowerCase()) {
-    case 'leads':
-      return const Color(0xFFE8F0FE);
-    case 'fresh':
-      return const Color(0xFFE8F0FE);
-    case 'team leader pending':
-      return const Color(0xFFE8F0FE);
-    case 'follow up':
-    case 'follow':
-      return const Color(0xFFE8F0FE);
-    case 'follow after meeting':
-    case 'long follow':
-      return const Color(0xFFE8F0FE);
-    case 'interested':
-      return const Color(0xFFE8F0FE);
-    case 'not interested':
-      return const Color(0xFFE8F0FE);
-    case 'done deal':
-      return const Color(0xFFE8F0FE);
-    case 'no answer':
-      return const Color(0xFFE8F0FE);
-    case 'transfer':
-      return const Color(0xFFE8F0FE);
-    case 'pending':
-      return const Color(0xFFE8F0FE);
-    case 'meeting':
-      return const Color(0xFFE8F0FE);
-    case 'cancel meeting':
-      return const Color(0xFFE8F0FE);
-    case 'assigned':
-      return const Color(0xFFE8F0FE);
-    case 'delivered':
-      return const Color(0xFFE8F0FE);
-    case 'data centre':
-      return const Color(0xFFE8F0FE);
-    default:
-      return const Color(0xFFE8F0FE);
-  }
+  return const Color(0xFFE8F0FE);
 }
 
 Color _getIconColor(String title) {
   switch (title.toLowerCase()) {
     case 'leads':
       return const Color(0xFF2563EB);
-    case 'fresh':
-      return const Color(0xFF003178);
-    case 'team leader pending':
-      return const Color(0xFF003178);
-    case 'follow up':
-    case 'follow':
-      return const Color(0xFF003178);
-    case 'follow after meeting':
-    case 'long follow':
-      return const Color(0xFF003178);
-    case 'interested':
-      return const Color(0xFF003178);
-    case 'not interested':
-      return const Color(0xFF003178);
-    case 'done deal':
-      return const Color(0xFF003178);
-    case 'no answer':
-      return const Color(0xFF003178);
-    case 'transfer':
-      return const Color(0xFF003178);
-    case 'pending':
-      return const Color(0xFF003178);
-    case 'meeting':
-      return const Color(0xFF003178);
-    case 'cancel meeting':
-      return const Color(0xFF003178);
-    case 'assigned':
-      return const Color(0xFF003178);
     case 'delivered':
       return const Color(0xFF16A34A);
-    case 'data centre':
-      return const Color(0xFF003178);
     default:
       return const Color(0xFF003178);
   }
 }
 
 Color _getProgressColor(String title) {
-  switch (title.toLowerCase()) {
-    case 'fresh':
-    case 'no answer':
-    case 'cancel meeting':
-    case 'team leader pending':
-      return const Color(0xFF003178);
-    case 'follow after meeting':
-    case 'long follow':
-    case 'meeting':
-    case 'assigned':
-    case 'delivered':
-      return const Color(0xFF003178);
-    case 'not interested':
-      return Colors.black;
-    case 'pending':
-      return const Color(0xFF003178);
-    default:
-      return const Color(0xFF003178);
-  }
+  if (title.toLowerCase() == 'not interested') return Colors.black;
+  return const Color(0xFF003178);
 }
 
 class TeamLeaderDashboardScreen extends StatefulWidget {
@@ -142,18 +56,16 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
     with WidgetsBindingObserver {
   String _userName = 'User';
   late TeamleaderDashboardCubit _dashboardCubit;
-
-  // تعريف المتغيرات المطلوبة
-  late bool isTabletDevice;
-  late double tabletScale;
-  late double tabletFontScale;
-  late double tabletWidthScale;
-  late double tabletHeightScale;
   late final WaUnreadCubit _waUnread;
+
+  // ✅ بيتحدّثوا في كل build حسب الشاشة الحالية (portrait / landscape)
+  bool _tablet = false;
+  double _scale = 1.0;
+  double _s(double v) => v * _scale; // بديل .w / .h / .sp / .r
 
   void _onLeadCreated() {
     if (!mounted) return;
-    print("lead created signal -> refreshing sales dashboard");
+    print("lead created signal -> refreshing team leader dashboard");
     _dashboardCubit.fetchDashboard();
     context.read<NotificationCubit>().fetchNotifications();
   }
@@ -162,8 +74,8 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
-    LeadEvents.leadCreated.addListener(_onLeadCreated); // ✅ اسمع للإشارة
+    _waUnread = WaUnreadCubit(WaChatApi())..init();
+    LeadEvents.leadCreated.addListener(_onLeadCreated);
 
     _checkAuth();
 
@@ -174,40 +86,17 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
     });
 
     context.read<NotificationCubit>().initNotifications();
-    context.read<NotificationCubit>().fetchNotifications(); // ✅ ضيف السطر ده
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // تهيئة المتغيرات
-    _initializeResponsiveVariables();
-  }
-
-  void _initializeResponsiveVariables() {
-    final data = MediaQuery.of(context);
-    final physicalSize = data.size;
-    final diagonal = math.sqrt(
-      math.pow(physicalSize.width, 2) + math.pow(physicalSize.height, 2),
-    );
-    final inches = diagonal / (data.devicePixelRatio * 160);
-    isTabletDevice = inches >= 7.0;
-
-    tabletScale = isTabletDevice ? 0.85 : 1.0;
-    tabletFontScale = isTabletDevice ? 0.85 : 1.0;
-    tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
-    tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
+    context.read<NotificationCubit>().fetchNotifications();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _waUnread.refresh(); // 👈 جديد
+      _waUnread.refresh();
       Future.delayed(const Duration(milliseconds: 300), () {
+        if (!mounted) return;
         _dashboardCubit.fetchDashboard();
-        context
-            .read<NotificationCubit>()
-            .fetchNotifications(); // ✅ ضيف السطر ده
+        context.read<NotificationCubit>().fetchNotifications();
       });
     }
   }
@@ -225,17 +114,33 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _waUnread.close(); // 👈 جديد
-    LeadEvents.leadCreated.removeListener(_onLeadCreated); // ✅ مهم
+    _waUnread.close();
+    LeadEvents.leadCreated.removeListener(_onLeadCreated);
     _dashboardCubit.close();
     super.dispose();
   }
 
+  // ✅ Grid واحد: الأعمدة تلقائي من العرض (موبايل 2 | تابلت 3 طولي | 4 عرضي)
+  // وارتفاع الكارت ثابت → مفيش overflow ولا تشوه
+  SliverGridDelegate get _gridDelegate =>
+      SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: _tablet ? 320 : 200,
+        crossAxisSpacing: _s(8),
+        mainAxisSpacing: _s(8),
+        // = المحتوى بالظبط (12 + 42 + 12 + 3.5 + 12) + هامش صغير
+        mainAxisExtent: _s(84),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final isLargeTablet = ResponsiveHelper.isLargeTablet(context);
-    final isTablet = ResponsiveHelper.isTablet(context);
+    final shortest = MediaQuery.of(context).size.shortestSide;
+    // ✅ التابلت = أقصر ضلع 600+ ، والـ scale ثابت في الاتجاهين
+    _tablet = shortest >= 600;
+    _scale = _tablet ? 1.0 : (shortest / 375).clamp(0.85, 1.15);
+
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final bool isLight = Theme.of(context).brightness == Brightness.light;
+    final double topInset = MediaQuery.of(context).padding.top;
 
     return BlocProvider.value(
       value: _dashboardCubit,
@@ -249,10 +154,8 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     // ── WhatsApp (فوق) ──
-                    // ── WhatsApp (فوق) ──
                     Stack(
-                      clipBehavior:
-                          Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+                      clipBehavior: Clip.none,
                       children: [
                         Container(
                           width: 56,
@@ -282,9 +185,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                                 MaterialPageRoute(
                                   builder: (_) => const WhatsAppChatsScreen(),
                                 ),
-                              ).then(
-                                (_) => _waUnread.refresh(),
-                              ); // 👈 حدّث الرقم لما ترجع
+                              ).then((_) => _waUnread.refresh());
                             },
                             child: const Icon(
                               Icons.chat_bubble_outline,
@@ -293,17 +194,13 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                             ),
                           ),
                         ),
-
-                        // 👈 الـ badge
                         Positioned(
                           top: -4,
                           right: -4,
                           child: BlocBuilder<WaUnreadCubit, int>(
                             bloc: _waUnread,
                             builder: (context, count) {
-                              if (count <= 0) {
-                                return const SizedBox.shrink(); // مفيش رقم = مفيش badge
-                              }
+                              if (count <= 0) return const SizedBox.shrink();
                               return Container(
                                 constraints: const BoxConstraints(
                                   minWidth: 20,
@@ -380,56 +277,50 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                 : null,
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         backgroundColor:
-            Theme.of(context).brightness == Brightness.light
+            isLight
                 ? Constants.backgroundlightmode
                 : Constants.backgroundDarkmode,
+
+        // ───────────────────────── AppBar ─────────────────────────
         appBar: PreferredSize(
-          preferredSize: Size.fromHeight(
-            isTabletDevice ? (105 * tabletHeightScale).h : 131.h,
-          ),
+          // ✅ ارتفاع ثابت للمحتوى + الـ status bar (مش .h)
+          preferredSize: Size.fromHeight(_s(124) + topInset),
           child: Container(
-            color:
-                Theme.of(context).brightness == Brightness.light
-                    ? Colors.white
-                    : Constants.backgroundDarkmode,
+            color: isLight ? Colors.white : Constants.backgroundDarkmode,
             child: SafeArea(
               child: Padding(
-                padding: EdgeInsets.only(
-                  left: (16 * tabletWidthScale).w,
-                  right: (16 * tabletWidthScale).w,
-                  top: (8 * tabletHeightScale).h,
-                  bottom: (8 * tabletHeightScale).h,
+                padding: EdgeInsets.symmetric(
+                  horizontal: _s(16),
+                  vertical: _s(6),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // ── Row 1: Logo + Icons ──────────────
+                    // ── Row 1: Logo + Icons ──
                     Row(
                       children: [
                         Container(
-                          width: (30 * tabletWidthScale).w,
-                          height: (30 * tabletHeightScale).h,
+                          width: _s(30),
+                          height: _s(30),
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
                               colors: [Color(0xFF003178), Color(0xFF0D47A1)],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             ),
-                            borderRadius: BorderRadius.circular(
-                              (7 * tabletScale).r,
-                            ),
+                            borderRadius: BorderRadius.circular(_s(7)),
                           ),
                           child: Image.asset(
                             'assets/images/icon.jpeg',
                             fit: BoxFit.cover,
                           ),
                         ),
-                        SizedBox(width: (7 * tabletWidthScale).w),
+                        SizedBox(width: _s(7)),
                         Text(
                           'REALATIX',
                           style: TextStyle(
-                            fontSize: (14 * tabletFontScale).sp,
+                            fontSize: _s(14),
                             fontWeight: FontWeight.w800,
                             color: const Color(0xFF1a2f5e),
                             letterSpacing: 1,
@@ -456,7 +347,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                             ),
                           );
                         }),
-                        SizedBox(width: (12 * tabletWidthScale).w),
+                        SizedBox(width: _s(12)),
                         BlocBuilder<NotificationCubit, NotificationState>(
                           builder: (context, notifState) {
                             return _iconBox(
@@ -471,44 +362,51 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                                   ),
                                 );
                               },
-                              badgeCount: notifState.unreadCount, // ✅
+                              badgeCount: notifState.unreadCount,
                             );
                           },
                         ),
                       ],
                     ),
 
-                    SizedBox(height: (8 * tabletHeightScale).h),
-                    const Divider(),
+                    // ✅ Divider بارتفاع 1 (الافتراضي 16 كان بياكل مساحة)
+                    SizedBox(height: _s(6)),
+                    const Divider(height: 1),
+                    SizedBox(height: _s(6)),
 
-                    // ── Row 2: Welcome + Name + Data Center ─
+                    // ── Row 2: Welcome + Name + Data Center ──
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Welcome back',
-                              style: TextStyle(
-                                fontSize: (11 * tabletFontScale).sp,
-                                color: Colors.blueGrey,
-                                fontWeight: FontWeight.w400,
+                        // ✅ Expanded: الاسم الطويل يتقص بدل ما يتداخل مع باقي الشاشة
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Welcome back',
+                                style: TextStyle(
+                                  fontSize: _s(11),
+                                  color: Colors.blueGrey,
+                                  fontWeight: FontWeight.w400,
+                                ),
                               ),
-                            ),
-                            Text(
-                              _userName,
-                              style: TextStyle(
-                                fontSize: (20 * tabletFontScale).sp,
-                                fontWeight: FontWeight.w800,
-                                color: const Color(0xFF1a2f5e),
-                                height: 1.15,
+                              Text(
+                                _userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: _s(20),
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF1a2f5e),
+                                  height: 1.15,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                        const Spacer(),
+                        SizedBox(width: _s(8)),
                         _dataCentreButton(),
                       ],
                     ),
@@ -518,6 +416,8 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
             ),
           ),
         ),
+
+        // ───────────────────────── Body ─────────────────────────
         body: RefreshIndicator(
           onRefresh: () async {
             await _dashboardCubit.fetchDashboard();
@@ -528,8 +428,8 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: (16 * tabletWidthScale).w,
-                  vertical: (16 * tabletHeightScale).h,
+                  horizontal: _s(16),
+                  vertical: _s(16),
                 ),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
@@ -542,27 +442,8 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // 📊 Leads Card في Grid صغير
                               GridView.builder(
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount:
-                                          isLargeTablet
-                                              ? 4
-                                              : isTablet
-                                              ? 3
-                                              : 2,
-                                      crossAxisSpacing:
-                                          (10 * tabletWidthScale).w,
-                                      mainAxisSpacing:
-                                          (10 * tabletHeightScale).h,
-                                      childAspectRatio:
-                                          isLargeTablet
-                                              ? 1.6
-                                              : isTablet
-                                              ? 1.5
-                                              : 1.78,
-                                    ),
+                                gridDelegate: _gridDelegate,
                                 shrinkWrap: true,
                                 physics: const NeverScrollableScrollPhysics(),
                                 itemCount: 1,
@@ -575,7 +456,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                                   );
                                 },
                               ),
-                              SizedBox(height: (24 * tabletHeightScale).h),
+                              SizedBox(height: _s(24)),
                               const Center(child: CircularProgressIndicator()),
                             ],
                           );
@@ -607,7 +488,6 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                           final teamleaderpendingcount =
                               teamLeaderPending?.leadsCount ?? 0;
 
-                          /// ✅ نخفي أي stage عددها = 0
                           /// ✅ نظهر كل الـ stages حتى لو عددها = 0 (ما عدا fresh لأنه بيتعرض لوحده)
                           final visibleStages =
                               dashboard
@@ -630,23 +510,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                           itemCount += visibleStages.length;
 
                           return GridView.builder(
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount:
-                                      isLargeTablet
-                                          ? 4
-                                          : isTablet
-                                          ? 3
-                                          : 2,
-                                  crossAxisSpacing: (8 * tabletWidthScale).w,
-                                  mainAxisSpacing: (8 * tabletHeightScale).h,
-                                  childAspectRatio:
-                                      isLargeTablet
-                                          ? 1.85
-                                          : isTablet
-                                          ? 1.75
-                                          : 2,
-                                ),
+                            gridDelegate: _gridDelegate,
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: itemCount,
@@ -769,23 +633,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                           );
                         } else {
                           return GridView.builder(
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount:
-                                      isLargeTablet
-                                          ? 4
-                                          : isTablet
-                                          ? 3
-                                          : 2,
-                                  crossAxisSpacing: (10 * tabletWidthScale).w,
-                                  mainAxisSpacing: (10 * tabletHeightScale).h,
-                                  childAspectRatio:
-                                      isLargeTablet
-                                          ? 1.6
-                                          : isTablet
-                                          ? 1.5
-                                          : 1.78,
-                                ),
+                            gridDelegate: _gridDelegate,
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: 1,
@@ -801,7 +649,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                         }
                       },
                     ),
-                    SizedBox(height: (25 * tabletHeightScale).h),
+                    SizedBox(height: _s(25)),
                   ]),
                 ),
               ),
@@ -817,30 +665,27 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
     final Widget button = Container(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular((12 * tabletScale).r),
+        borderRadius: BorderRadius.circular(_s(12)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
-            spreadRadius: (1 * tabletScale).r,
-            blurRadius: (10 * tabletScale).r,
+            spreadRadius: _s(1),
+            blurRadius: _s(10),
           ),
         ],
       ),
       child: IconButton(
         icon: Icon(
           icon,
-          size: (24 * tabletFontScale).sp,
+          size: _s(24),
           color:
               Theme.of(context).brightness == Brightness.light
                   ? Constants.mainlightmodecolor
                   : Constants.mainDarkmodecolor,
         ),
         onPressed: onPressed,
-        padding: EdgeInsets.all((8 * tabletScale).r),
-        constraints: BoxConstraints(
-          minWidth: (40 * tabletWidthScale).w,
-          minHeight: (40 * tabletHeightScale).h,
-        ),
+        padding: EdgeInsets.all(_s(8)),
+        constraints: BoxConstraints(minWidth: _s(40), minHeight: _s(40)),
       ),
     );
 
@@ -856,14 +701,11 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
           right: -2,
           top: -2,
           child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: (5 * tabletScale).r,
-              vertical: (2 * tabletScale).r,
-            ),
-            constraints: BoxConstraints(minWidth: (18 * tabletScale).r),
+            padding: EdgeInsets.symmetric(horizontal: _s(5), vertical: _s(2)),
+            constraints: BoxConstraints(minWidth: _s(18)),
             decoration: BoxDecoration(
               color: Colors.red,
-              borderRadius: BorderRadius.circular((10 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(10)),
               border: Border.all(color: Colors.white, width: 1.2),
             ),
             child: Text(
@@ -871,7 +713,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white,
-                fontSize: (9 * tabletFontScale).sp,
+                fontSize: _s(9),
                 fontWeight: FontWeight.w700,
                 height: 1,
               ),
@@ -912,6 +754,10 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
       case 'no answer':
         selectedIcon = Icons.phone_missed_rounded;
         break;
+      case 'daily calls':
+      case 'daily call':
+        selectedIcon = Icons.event_repeat_rounded; // 🔁 يومي
+        break;
       case 'transfer':
         selectedIcon = Icons.sync_alt_rounded;
         break;
@@ -928,8 +774,6 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
         selectedIcon = Icons.hourglass_empty_rounded;
         break;
       case 'done deal':
-        selectedIcon = Icons.celebration;
-        break;
       case 'eoi':
         selectedIcon = Icons.celebration;
         break;
@@ -961,48 +805,43 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular((14 * tabletScale).r),
+      borderRadius: BorderRadius.circular(_s(14)),
       child: Container(
-        padding: EdgeInsets.all((12 * tabletScale).r),
+        padding: EdgeInsets.all(_s(12)),
         decoration: BoxDecoration(
           color: isDarkMode ? const Color(0xff1e1e1e) : Colors.white,
-          borderRadius: BorderRadius.circular((14 * tabletScale).r),
+          borderRadius: BorderRadius.circular(_s(14)),
           boxShadow: [
             BoxShadow(
               color:
                   isDarkMode
                       ? Colors.black.withOpacity(0.2)
                       : Colors.black.withOpacity(0.05),
-              blurRadius: (6 * tabletScale).r,
-              offset: Offset(0, (2 * tabletHeightScale).h),
+              blurRadius: _s(6),
+              offset: Offset(0, _s(2)),
             ),
           ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // ✅ المسافات ثابتة (start) مش بتتمطّط
+          mainAxisAlignment: MainAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             // ── Icon (left) + Title & Number (right) ──
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Icon box
                 Container(
-                  height: (38 * tabletHeightScale).h,
-                  width: (38 * tabletWidthScale).w,
+                  height: _s(38),
+                  width: _s(38),
                   decoration: BoxDecoration(
                     color: isDarkMode ? iconColor.withOpacity(0.15) : iconBg,
-                    borderRadius: BorderRadius.circular((10 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(_s(10)),
                   ),
-                  child: Icon(
-                    selectedIcon,
-                    color: iconColor,
-                    size: (19 * tabletFontScale).sp,
-                  ),
+                  child: Icon(selectedIcon, color: iconColor, size: _s(19)),
                 ),
-                SizedBox(width: (8 * tabletWidthScale).w),
-                // Title + Number
+                SizedBox(width: _s(8)),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1011,19 +850,21 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                       Text(
                         title.toUpperCase(),
                         style: TextStyle(
-                          fontSize: (8.5 * tabletFontScale).sp,
+                          fontSize: _s(9),
                           color: isDarkMode ? Colors.white54 : Colors.blueGrey,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.3,
+                          height: 1.1,
                         ),
+                        // ✅ سطرين بدل سطر مقطوع (مهم لـ "Team Leader Pending")
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
                       ),
-                      SizedBox(height: (2 * tabletHeightScale).h),
+                      SizedBox(height: _s(2)),
                       Text(
                         number.isEmpty ? '0' : number,
                         style: TextStyle(
-                          fontSize: (18 * tabletFontScale).sp,
+                          fontSize: _s(18),
                           color:
                               isDarkMode
                                   ? Colors.white
@@ -1037,13 +878,13 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                 ),
               ],
             ),
-            SizedBox(height: (12 * tabletHeightScale).h),
-            // ── Progress Bar ──────────────────────────
+            SizedBox(height: _s(12)),
+            // ── Progress Bar ──
             ClipRRect(
-              borderRadius: BorderRadius.circular((4 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(4)),
               child: LinearProgressIndicator(
                 value: progress,
-                minHeight: (3.5 * tabletHeightScale).h,
+                minHeight: _s(3.5),
                 backgroundColor: Colors.grey.withOpacity(0.15),
                 valueColor: AlwaysStoppedAnimation<Color>(progressColor),
               ),
@@ -1072,17 +913,11 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
           ),
         );
       },
-      borderRadius: BorderRadius.circular((12 * tabletScale).r),
+      borderRadius: BorderRadius.circular(_s(12)),
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal:
-              isTabletDevice
-                  ? (16 * tabletWidthScale).w
-                  : (14 * tabletWidthScale).w,
-          vertical:
-              isTabletDevice
-                  ? (12 * tabletHeightScale).h
-                  : (10 * tabletHeightScale).h,
+          horizontal: _s(_tablet ? 16 : 14),
+          vertical: _s(_tablet ? 12 : 10),
         ),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
@@ -1090,7 +925,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          borderRadius: BorderRadius.circular((12 * tabletScale).r),
+          borderRadius: BorderRadius.circular(_s(12)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1098,25 +933,14 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
             Icon(
               Icons.storage_rounded,
               color: Colors.white,
-              size:
-                  isTabletDevice
-                      ? (18 * tabletFontScale).sp
-                      : (16 * tabletFontScale).sp,
+              size: _s(_tablet ? 18 : 16),
             ),
-            SizedBox(
-              width:
-                  isTabletDevice
-                      ? (8 * tabletWidthScale).w
-                      : (6 * tabletWidthScale).w,
-            ),
+            SizedBox(width: _s(_tablet ? 8 : 6)),
             Text(
               'Data Center',
               style: TextStyle(
                 color: Colors.white,
-                fontSize:
-                    isTabletDevice
-                        ? (15 * tabletFontScale).sp
-                        : (13 * tabletFontScale).sp,
+                fontSize: _s(_tablet ? 15 : 13),
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1128,6 +952,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
 }
 
 // ✅ Helper Class for Responsive
+// (سبته زي ما هو عشان لو أي ملف تاني بيستورده من هنا)
 class ResponsiveHelper {
   static bool isTablet(BuildContext context) {
     final width = MediaQuery.of(context).size.width;

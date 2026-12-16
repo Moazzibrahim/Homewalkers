@@ -1350,6 +1350,7 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
             leadStagetype == "Schedule Meeting" ||
             leadStagetype == "No Answer" ||
             leadStagetype == "No Stage" ||
+            leadStagetype == "Daily Calls" ||
             leadStagetype == "Meeting" ||
             leadStagetype == "Interested") &&
         isOutdated) {
@@ -1386,6 +1387,7 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
             leadStagetype == "Follow" ||
             leadStagetype == "Meeting" ||
             leadStagetype == "No Answer" ||
+            leadStagetype == "Daily Calls" ||
             leadStagetype == "No Stage" ||
             leadStagetype == "Interested") &&
         isOutdated;

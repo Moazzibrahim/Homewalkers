@@ -1601,6 +1601,10 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                                   isOutdated) {
                                                 return Colors.red;
                                               } else if (leadStagetype ==
+                                                      "Daily Calls" &&
+                                                  isOutdated) {
+                                                return Colors.red;
+                                              } else if (leadStagetype ==
                                                       "Follow After Meeting" &&
                                                   isOutdated) {
                                                 return Colors.red;
@@ -1778,6 +1782,8 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                                                                 lead.stage?.name ==
                                                                                     "No Answer" ||
                                                                                 lead.stage?.name ==
+                                                                                    "Daily Calls" ||
+                                                                                lead.stage?.name ==
                                                                                     "No Stage" ||
                                                                                 leadStagetype ==
                                                                                     "Interested") &&
@@ -1914,6 +1920,7 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                               height:
                                                   (15 * tabletHeightScale).h,
                                             ),
+
                                             /// SALESMAN + CREATED
                                             Row(
                                               crossAxisAlignment:
@@ -2019,6 +2026,7 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                             SizedBox(
                                               height: (5 * tabletHeightScale).h,
                                             ),
+
                                             /// PHONE + ACTIONS
                                             Row(
                                               children: [
@@ -2634,38 +2642,6 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ActionIcon extends StatelessWidget {
-  final Widget icon;
-  const _ActionIcon({required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.10) : Colors.grey[100],
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: IconTheme(
-        data: IconThemeData(
-          size: 22,
-          color: isDark ? Colors.white : Constants.maincolor,
-        ),
-        child: icon,
       ),
     );
   }

@@ -20,14 +20,24 @@ import 'package:homewalkers_app/presentation/viewModels/get_all_users/cubit/get_
 import 'package:homewalkers_app/presentation/viewModels/sales/auth/auth_cubit.dart';
 
 // ─────────────────────────────────────────────
-// shared_admin_navbar.dart
+// SharedAdminNavBar
+// ✅ بيتكبّر على التابلت ومحدود العرض (مش بيتمطّط في landscape)
+// ✅ onTap اختياري: لو اتبعت بيتحرك جوه الـ PageView بدل pushReplacement
+//    (AdminTabsScreen بقى بيستخدم نفس الـ widget، مفيش كود متكرر)
 // ─────────────────────────────────────────────
 class SharedAdminNavBar extends StatelessWidget {
   final int currentIndex;
+  final ValueChanged<int>? onTap;
 
-  const SharedAdminNavBar({super.key, required this.currentIndex});
+  const SharedAdminNavBar({super.key, required this.currentIndex, this.onTap});
 
   void _onTap(BuildContext context, int index) {
+    // داخل الـ tabs: بس غيّر الصفحة
+    if (onTap != null) {
+      onTap!(index);
+      return;
+    }
+
     if (index == currentIndex) return;
 
     Widget page;
@@ -77,6 +87,12 @@ class SharedAdminNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    // ✅ shortestSide ثابت في portrait/landscape → التابلت = 600 فأكتر
+    final bool tablet = MediaQuery.of(context).size.shortestSide >= 600;
+    final double barHeight = tablet ? 74 : 66;
+    final double iconSize = tablet ? 30 : 24;
+    final double fontSize = tablet ? 12 : 10;
+
     return Container(
       decoration: BoxDecoration(
         color: isDark ? Colors.black : Colors.white,
@@ -90,44 +106,58 @@ class SharedAdminNavBar extends StatelessWidget {
       ),
       child: SafeArea(
         child: Container(
-          height: 66,
+          height: barHeight,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildNavItem(
-                context,
-                0,
-                Icons.dashboard_outlined,
-                Icons.dashboard,
-                'DASHBOARD',
-                isDark,
+          // ✅ الأيقونات متتمطّطش على عرض 1280 في landscape
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildNavItem(
+                    context,
+                    0,
+                    Icons.dashboard_outlined,
+                    Icons.dashboard,
+                    'DASHBOARD',
+                    isDark,
+                    iconSize,
+                    fontSize,
+                  ),
+                  _buildNavItem(
+                    context,
+                    1,
+                    Icons.people_outline,
+                    Icons.people,
+                    'LEADS',
+                    isDark,
+                    iconSize,
+                    fontSize,
+                  ),
+                  _buildNavItem(
+                    context,
+                    2,
+                    Icons.business,
+                    Icons.business,
+                    'SALES',
+                    isDark,
+                    iconSize,
+                    fontSize,
+                  ),
+                  _buildNavItem(
+                    context,
+                    3,
+                    Icons.person_outline,
+                    Icons.person,
+                    'PROFILE',
+                    isDark,
+                    iconSize,
+                    fontSize,
+                  ),
+                ],
               ),
-              _buildNavItem(
-                context,
-                1,
-                Icons.people_outline,
-                Icons.people,
-                'LEADS',
-                isDark,
-              ),
-              _buildNavItem(
-                context,
-                2,
-                Icons.business,
-                Icons.business,
-                'SALES',
-                isDark,
-              ),
-              _buildNavItem(
-                context,
-                3,
-                Icons.person_outline,
-                Icons.person,
-                'PROFILE',
-                isDark,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -141,8 +171,14 @@ class SharedAdminNavBar extends StatelessWidget {
     IconData activeIcon,
     String label,
     bool isDark,
+    double iconSize,
+    double fontSize,
   ) {
     final bool isActive = currentIndex == index;
+    final Color color =
+        isActive
+            ? Constants.mainlightmodecolor
+            : (isDark ? Colors.grey[400]! : Colors.grey[600]!);
 
     return GestureDetector(
       onTap: () => _onTap(context, index),
@@ -153,23 +189,13 @@ class SharedAdminNavBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              isActive ? activeIcon : icon,
-              color:
-                  isActive
-                      ? Constants.mainlightmodecolor
-                      : (isDark ? Colors.grey[400] : Colors.grey[600]),
-              size: 24,
-            ),
+            Icon(isActive ? activeIcon : icon, color: color, size: iconSize),
             const SizedBox(height: 4),
             Text(
               label,
               style: TextStyle(
-                color:
-                    isActive
-                        ? Constants.mainlightmodecolor
-                        : (isDark ? Colors.grey[400] : Colors.grey[600]),
-                fontSize: 10,
+                color: color,
+                fontSize: fontSize,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
                 letterSpacing: 0.5,
               ),
@@ -199,13 +225,13 @@ class _TabsScreenState extends State<AdminTabsScreen> {
   void initState() {
     super.initState();
     print("init notifications called");
-    _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
+    _waUnread = WaUnreadCubit(WaChatApi())..init();
   }
 
   @override
   void dispose() {
     _pageController.dispose();
-    _waUnread.close(); // 👈 جديد
+    _waUnread.close();
     super.dispose();
   }
 
@@ -231,9 +257,8 @@ class _TabsScreenState extends State<AdminTabsScreen> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // ── WhatsApp (فوق) ──
-          // ── WhatsApp (فوق) ──
           Stack(
-            clipBehavior: Clip.none, // عشان الـ badge يطلع بره حدود الزرار
+            clipBehavior: Clip.none,
             children: [
               Container(
                 width: 56,
@@ -263,9 +288,7 @@ class _TabsScreenState extends State<AdminTabsScreen> {
                       MaterialPageRoute(
                         builder: (_) => const WhatsAppChatsScreen(),
                       ),
-                    ).then(
-                      (_) => _waUnread.refresh(),
-                    ); // 👈 حدّث الرقم لما ترجع
+                    ).then((_) => _waUnread.refresh());
                   },
                   child: const Icon(
                     Icons.chat_bubble_outline,
@@ -282,9 +305,7 @@ class _TabsScreenState extends State<AdminTabsScreen> {
                 child: BlocBuilder<WaUnreadCubit, int>(
                   bloc: _waUnread,
                   builder: (context, count) {
-                    if (count <= 0) {
-                      return const SizedBox.shrink(); // مفيش رقم = مفيش badge
-                    }
+                    if (count <= 0) return const SizedBox.shrink();
                     return Container(
                       constraints: const BoxConstraints(
                         minWidth: 20,
@@ -389,97 +410,10 @@ class _TabsScreenState extends State<AdminTabsScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: isDarkMode ? Colors.black : Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          child: Container(
-            height: 66,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildNavItem(
-                  index: 0,
-                  icon: Icons.dashboard_outlined,
-                  activeIcon: Icons.dashboard,
-                  label: 'DASHBOARD',
-                ),
-                _buildNavItem(
-                  index: 1,
-                  icon: Icons.people_outline,
-                  activeIcon: Icons.people,
-                  label: 'LEADS',
-                ),
-                _buildNavItem(
-                  index: 2,
-                  icon: Icons.business,
-                  activeIcon: Icons.business,
-                  label: 'SALES',
-                ),
-                _buildNavItem(
-                  index: 3,
-                  icon: Icons.person_outline,
-                  activeIcon: Icons.person,
-                  label: 'PROFILE',
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavItem({
-    required int index,
-    required IconData icon,
-    required IconData activeIcon,
-    required String label,
-  }) {
-    final bool isActive = _currentIndex == index;
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-
-    return GestureDetector(
-      onTap: () => _onTap(index),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isActive ? activeIcon : icon,
-              color:
-                  isActive
-                      ? Constants.mainlightmodecolor
-                      : (isDarkMode ? Colors.grey[400] : Colors.grey[600]),
-              size: 24,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color:
-                    isActive
-                        ? Constants.mainlightmodecolor
-                        : (isDarkMode ? Colors.grey[400] : Colors.grey[600]),
-                fontSize: 10,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
-        ),
+      // ✅ نفس الـ nav bar المشترك (بدل النسخة المتكررة)
+      bottomNavigationBar: SharedAdminNavBar(
+        currentIndex: _currentIndex,
+        onTap: _onTap,
       ),
     );
   }

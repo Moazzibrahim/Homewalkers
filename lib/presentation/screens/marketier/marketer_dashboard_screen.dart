@@ -78,6 +78,10 @@ IconData _getStageIcon(String title) {
     case 'follow up':
     case 'long follow':
       return Icons.call;
+    case 'daily calls':
+    case 'daily call':
+      return Icons.event_repeat_rounded; // 🔁 يومي
+
     case 'no answer':
       return Icons.phone_missed_rounded;
     case 'transfer':
@@ -91,6 +95,7 @@ IconData _getStageIcon(String title) {
     case 'pending':
       return Icons.hourglass_empty_rounded;
     case 'done deal':
+      return Icons.celebration;
     case 'eoi':
       return Icons.celebration;
     case 'cancel meeting':

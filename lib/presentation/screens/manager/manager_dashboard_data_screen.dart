@@ -1,9 +1,7 @@
 // ignore_for_file: file_names, camel_case_types, deprecated_member_use, avoid_print, unused_field, use_build_context_synchronously
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/data_sources/leads_api_service.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/all_request_leads_screen.dart';
@@ -15,18 +13,13 @@ import 'package:homewalkers_app/presentation/viewModels/Manager/cubit/get_manage
 import 'package:homewalkers_app/presentation/viewModels/sales/notifications/notifications_cubit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// ── Color helpers (نفس Sales) ─────────────────────────────────────────────────
+// ── Color helpers ─────────────────────────────────────────────────────────────
 
 Color _getIconBgColor(String title) {
   switch (title.toLowerCase()) {
-    case 'total leads':
-    case 'leads':
-      return const Color(0xFFE8F0FE);
     case 'total sales':
     case 'sales':
       return const Color(0xFFFFF8E6);
-    case 'delivered':
-      return const Color(0xFFE8F0FE);
     default:
       return const Color(0xFFE8F0FE);
   }
@@ -83,6 +76,9 @@ IconData _getIcon(String title, IconData? fallback) {
       return Icons.thumb_down_alt_rounded;
     case 'follow after meeting':
       return Icons.history;
+    case 'daily calls':
+    case 'daily call':
+      return Icons.event_repeat_rounded; // 🔁 يومي
     case 'pending':
       return Icons.hourglass_empty_rounded;
     case 'done deal':
@@ -118,12 +114,10 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
   late GetManagerLeadsCubit _managerCubit;
   String _userName = 'User';
 
-  // Responsive vars
-  late bool isTabletDevice;
-  late double tabletScale;
-  late double tabletFontScale;
-  late double tabletWidthScale;
-  late double tabletHeightScale;
+  // ✅ بيتحدّثوا في كل build حسب الشاشة الحالية (portrait / landscape)
+  bool _tablet = false;
+  double _scale = 1.0;
+  double _s(double v) => v * _scale; // بديل .w / .h / .sp / .r
 
   @override
   void initState() {
@@ -135,30 +129,9 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
       ..getManagerDashboardDataCounts();
 
     context.read<NotificationCubit>().initNotifications();
-    context.read<NotificationCubit>().fetchNotifications(); // ✅ ضيف السطر ده
+    context.read<NotificationCubit>().fetchNotifications();
 
     print("init notifications called");
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _initResponsive();
-  }
-
-  void _initResponsive() {
-    final data = MediaQuery.of(context);
-    final size = data.size;
-    final diagonal = math.sqrt(
-      math.pow(size.width, 2) + math.pow(size.height, 2),
-    );
-    final inches = diagonal / (data.devicePixelRatio * 160);
-    isTabletDevice = inches >= 7.0;
-
-    tabletScale = isTabletDevice ? 0.85 : 1.0;
-    tabletFontScale = isTabletDevice ? 0.85 : 1.0;
-    tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
-    tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
   }
 
   Future<void> _loadUserName() async {
@@ -175,10 +148,9 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
     if (state == AppLifecycleState.resumed) {
       print("App resumed — refreshing manager dashboard data counts...");
       Future.delayed(const Duration(milliseconds: 300), () {
+        if (!mounted) return;
         _managerCubit.getManagerDashboardDataCounts();
-        context
-            .read<NotificationCubit>()
-            .fetchNotifications(); // ✅ ضيف السطر ده
+        context.read<NotificationCubit>().fetchNotifications();
       });
     }
   }
@@ -190,10 +162,24 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
     super.dispose();
   }
 
+  // ✅ Grid واحد: الأعمدة تلقائي من العرض (موبايل 2 | تابلت 3 طولي | 4 عرضي)
+  // وارتفاع الكارت ثابت → مفيش overflow ولا تشوه
+  SliverGridDelegate get _gridDelegate =>
+      SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: _tablet ? 320 : 200,
+        crossAxisSpacing: _s(10),
+        mainAxisSpacing: _s(10),
+        // = المحتوى بالظبط (12 + 42 + 12 + 3.5 + 12) + هامش صغير
+        mainAxisExtent: _s(84),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final isLargeTablet = _isLargeTablet(context);
-    final isTablet = _isTablet(context);
+    final shortest = MediaQuery.of(context).size.shortestSide;
+    // ✅ التابلت = أقصر ضلع 600+ ، والـ scale ثابت في الاتجاهين
+    _tablet = shortest >= 600;
+    _scale = _tablet ? 1.0 : (shortest / 375).clamp(0.85, 1.15);
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return BlocProvider.value(
@@ -204,11 +190,11 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
                 ? Constants.backgroundDarkmode
                 : Constants.backgroundlightmode,
 
-        // ── AppBar (نفس SalesDataDashboardScreen) ─────────────────────────
+        // ── AppBar ─────────────────────────────────────────────────────────
         appBar: AppBar(
           backgroundColor: isDark ? Constants.backgroundDarkmode : Colors.white,
           elevation: 0,
-          toolbarHeight: isTablet ? 90 : 80,
+          toolbarHeight: _s(_tablet ? 90 : 80),
           automaticallyImplyLeading: false,
           leading: Padding(
             padding: const EdgeInsets.only(left: 8.0),
@@ -228,40 +214,44 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
           ),
           title: Row(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _userName,
-                    style: TextStyle(
-                      fontSize: isTablet ? 18 : 16,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Constants.maincolor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Manager',
+              // ✅ Expanded: الاسم الطويل يتقص بدل ما يزق الأيقونات
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _userName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Constants.maincolor,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
+                        fontSize: _s(_tablet ? 18 : 16),
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white : Colors.black87,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Constants.maincolor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Manager',
+                        style: TextStyle(
+                          color: Constants.maincolor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const Spacer(),
               _iconBox(Icons.history, () {
                 Navigator.push(
                   context,
@@ -273,18 +263,14 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
               const SizedBox(width: 8),
               BlocBuilder<NotificationCubit, NotificationState>(
                 builder: (context, notifState) {
-                  return _iconBox(
-                    Icons.notifications_none,
-                    () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const SalesNotificationsScreen(),
-                        ),
-                      );
-                    },
-                    badgeCount: notifState.unreadCount, // ✅
-                  );
+                  return _iconBox(Icons.notifications_none, () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const SalesNotificationsScreen(),
+                      ),
+                    );
+                  }, badgeCount: notifState.unreadCount);
                 },
               ),
             ],
@@ -301,26 +287,31 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: isTablet ? 32 : 20,
-                  vertical: 20,
+                  horizontal: _s(_tablet ? 32 : 20),
+                  vertical: _s(20),
                 ),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    // ── Header (نفس Sales) ─────────────────────────────────
+                    // ── Header ─────────────────────────────────────────────
                     Row(
                       children: [
-                        Text(
-                          'Data Centre Dashboard',
-                          style: TextStyle(
-                            fontSize: isTablet ? 24 : 20,
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : Colors.black87,
+                        // ✅ Flexible: العنوان ما يعملش overflow على الشاشات الضيقة
+                        Flexible(
+                          child: Text(
+                            'Data Centre Dashboard',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: _s(_tablet ? 24 : 20),
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.white : Colors.black87,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           '👋',
-                          style: TextStyle(fontSize: isTablet ? 28 : 24),
+                          style: TextStyle(fontSize: _s(_tablet ? 28 : 24)),
                         ),
                       ],
                     ),
@@ -328,7 +319,7 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
                     Text(
                       'Track your team and leads performance',
                       style: TextStyle(
-                        fontSize: isTablet ? 14 : 12,
+                        fontSize: _s(_tablet ? 14 : 12),
                         color:
                             isDark
                                 ? Colors.grey.shade400
@@ -337,7 +328,7 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
                     ),
                     const SizedBox(height: 28),
 
-                    // ── BlocBuilder (لوجيك Manager كما هو) ───────────────
+                    // ── Cards ──────────────────────────────────────────────
                     BlocBuilder<GetManagerLeadsCubit, GetManagerLeadsState>(
                       builder: (context, state) {
                         // ── Loading ────────────────────────────────────────
@@ -345,25 +336,7 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
                           return Column(
                             children: [
                               GridView.builder(
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount:
-                                          isLargeTablet
-                                              ? 4
-                                              : isTablet
-                                              ? 3
-                                              : 2,
-                                      crossAxisSpacing:
-                                          (10 * tabletWidthScale).w,
-                                      mainAxisSpacing:
-                                          (10 * tabletHeightScale).h,
-                                      childAspectRatio:
-                                          isLargeTablet
-                                              ? 1.6
-                                              : isTablet
-                                              ? 1.5
-                                              : 1.78,
-                                    ),
+                                gridDelegate: _gridDelegate,
                                 shrinkWrap: true,
                                 physics: const NeverScrollableScrollPhysics(),
                                 itemCount: 1,
@@ -392,7 +365,6 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
                           final totalSales = summary?.totalSales ?? 0;
                           final managerid = dashboard.managerInfo?.id;
 
-                          // بناء قائمة الكروت (نفس لوجيك document 4)
                           final List<Map<String, dynamic>> cards = [
                             {
                               'title': 'Total Leads',
@@ -483,23 +455,7 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
                           ];
 
                           return GridView.builder(
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount:
-                                      isLargeTablet
-                                          ? 4
-                                          : isTablet
-                                          ? 3
-                                          : 2,
-                                  crossAxisSpacing: (8 * tabletWidthScale).w,
-                                  mainAxisSpacing: (8 * tabletHeightScale).h,
-                                  childAspectRatio:
-                                      isLargeTablet
-                                          ? 1.85
-                                          : isTablet
-                                          ? 1.75
-                                          : 2,
-                                ),
+                            gridDelegate: _gridDelegate,
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: cards.length,
@@ -536,30 +492,27 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
     final Widget button = Container(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular((12 * tabletScale).r),
+        borderRadius: BorderRadius.circular(_s(12)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
-            spreadRadius: (1 * tabletScale).r,
-            blurRadius: (10 * tabletScale).r,
+            spreadRadius: _s(1),
+            blurRadius: _s(10),
           ),
         ],
       ),
       child: IconButton(
         icon: Icon(
           icon,
-          size: (24 * tabletFontScale).sp,
+          size: _s(24),
           color:
               Theme.of(context).brightness == Brightness.light
                   ? Constants.mainlightmodecolor
                   : Constants.mainDarkmodecolor,
         ),
         onPressed: onPressed,
-        padding: EdgeInsets.all((8 * tabletScale).r),
-        constraints: BoxConstraints(
-          minWidth: (40 * tabletWidthScale).w,
-          minHeight: (40 * tabletHeightScale).h,
-        ),
+        padding: EdgeInsets.all(_s(8)),
+        constraints: BoxConstraints(minWidth: _s(40), minHeight: _s(40)),
       ),
     );
 
@@ -575,14 +528,11 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
           right: -2,
           top: -2,
           child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: (5 * tabletScale).r,
-              vertical: (2 * tabletScale).r,
-            ),
-            constraints: BoxConstraints(minWidth: (18 * tabletScale).r),
+            padding: EdgeInsets.symmetric(horizontal: _s(5), vertical: _s(2)),
+            constraints: BoxConstraints(minWidth: _s(18)),
             decoration: BoxDecoration(
               color: Colors.red,
-              borderRadius: BorderRadius.circular((10 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(10)),
               border: Border.all(color: Colors.white, width: 1.2),
             ),
             child: Text(
@@ -590,7 +540,7 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white,
-                fontSize: (9 * tabletFontScale).sp,
+                fontSize: _s(9),
                 fontWeight: FontWeight.w700,
                 height: 1,
               ),
@@ -620,45 +570,42 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular((14 * tabletScale).r),
+      borderRadius: BorderRadius.circular(_s(14)),
       child: Container(
-        padding: EdgeInsets.all((12 * tabletScale).r),
+        padding: EdgeInsets.all(_s(12)),
         decoration: BoxDecoration(
           color: isDarkMode ? const Color(0xff1e1e1e) : Colors.white,
-          borderRadius: BorderRadius.circular((14 * tabletScale).r),
+          borderRadius: BorderRadius.circular(_s(14)),
           boxShadow: [
             BoxShadow(
               color:
                   isDarkMode
                       ? Colors.black.withOpacity(0.2)
                       : Colors.black.withOpacity(0.05),
-              blurRadius: (6 * tabletScale).r,
-              offset: Offset(0, (2 * tabletHeightScale).h),
+              blurRadius: _s(6),
+              offset: Offset(0, _s(2)),
             ),
           ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // ✅ المسافات ثابتة (start) مش بتتمطّط
+          mainAxisAlignment: MainAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  height: (38 * tabletHeightScale).h,
-                  width: (38 * tabletWidthScale).w,
+                  height: _s(38),
+                  width: _s(38),
                   decoration: BoxDecoration(
                     color: isDarkMode ? iconColor.withOpacity(0.15) : iconBg,
-                    borderRadius: BorderRadius.circular((10 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(_s(10)),
                   ),
-                  child: Icon(
-                    selectedIcon,
-                    color: iconColor,
-                    size: (19 * tabletFontScale).sp,
-                  ),
+                  child: Icon(selectedIcon, color: iconColor, size: _s(19)),
                 ),
-                SizedBox(width: (8 * tabletWidthScale).w),
+                SizedBox(width: _s(8)),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -667,19 +614,21 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
                       Text(
                         title.toUpperCase(),
                         style: TextStyle(
-                          fontSize: (8.5 * tabletFontScale).sp,
+                          fontSize: _s(9),
                           color: isDarkMode ? Colors.white54 : Colors.blueGrey,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.3,
+                          height: 1.1,
                         ),
+                        // ✅ سطرين بدل سطر مقطوع
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
                       ),
-                      SizedBox(height: (2 * tabletHeightScale).h),
+                      SizedBox(height: _s(2)),
                       Text(
                         number.isEmpty ? '0' : number,
                         style: TextStyle(
-                          fontSize: (18 * tabletFontScale).sp,
+                          fontSize: _s(18),
                           color:
                               isDarkMode
                                   ? Colors.white
@@ -693,12 +642,12 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
                 ),
               ],
             ),
-            SizedBox(height: (12 * tabletHeightScale).h),
+            SizedBox(height: _s(12)),
             ClipRRect(
-              borderRadius: BorderRadius.circular((4 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(4)),
               child: LinearProgressIndicator(
                 value: progress,
-                minHeight: (3.5 * tabletHeightScale).h,
+                minHeight: _s(3.5),
                 backgroundColor: Colors.grey.withOpacity(0.15),
                 valueColor: AlwaysStoppedAnimation<Color>(progressColor),
               ),
@@ -708,11 +657,4 @@ class _ManagerDashboardDataScreenState extends State<ManagerDashboardDataScreen>
       ),
     );
   }
-
-  // ── Responsive helpers ────────────────────────────────────────────────────
-  bool _isTablet(BuildContext context) =>
-      MediaQuery.of(context).size.width >= 600;
-
-  bool _isLargeTablet(BuildContext context) =>
-      MediaQuery.of(context).size.width >= 900;
 }

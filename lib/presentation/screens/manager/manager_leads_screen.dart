@@ -245,6 +245,7 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
             leadStagetype == "No Answer" ||
             leadStagetype == "No Stage" ||
             leadStagetype == "Meeting" ||
+            leadStagetype == "Daily Calls" ||
             leadStagetype == "Interested") &&
         isOutdated) {
       leftBarColor = Colors.red;
@@ -279,6 +280,7 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
             leadStagetype == "Follow" ||
             leadStagetype == "Schedule Meeting" ||
             leadStagetype == "Meeting" ||
+            leadStagetype == "Daily Calls" ||
             leadStagetype == "No Stage" ||
             leadStagetype == "No Answer" ||
             leadStagetype == "Interested") &&

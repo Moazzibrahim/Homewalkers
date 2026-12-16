@@ -1,4 +1,4 @@
-// ignore_for_file: file_names, camel_case_types, deprecated_member_use, avoid_print, unnecessary_brace_in_string_interps, unused_local_variable
+// ignore_for_file: file_names, camel_case_types, deprecated_member_use, avoid_print, unnecessary_brace_in_string_interps, unused_local_variable, unused_field
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -331,6 +331,10 @@ class MarketerDataDashboardScreen extends StatefulWidget {
       case 'follow up':
       case 'long follow':
         selectedIcon = Icons.call;
+        break;
+      case 'daily calls':
+      case 'daily call':
+        selectedIcon = Icons.event_repeat_rounded; // 🔁 يومي
         break;
       case 'no answer':
         selectedIcon = Icons.phone_missed_rounded;
