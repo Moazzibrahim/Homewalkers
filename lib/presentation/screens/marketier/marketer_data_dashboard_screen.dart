@@ -1,9 +1,7 @@
 // ignore_for_file: file_names, camel_case_types, deprecated_member_use, avoid_print, unnecessary_brace_in_string_interps, unused_local_variable, unused_field
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/data_sources/leads_api_service.dart';
 import 'package:homewalkers_app/data/models/marketer_dashboard_model.dart';
@@ -15,75 +13,35 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
 
 // ─────────────────────────────────────────────
+//  ✅ Responsive helpers (من غير screenutil → ثابتة في portrait/landscape)
+// ─────────────────────────────────────────────
+bool _isTabletOf(BuildContext c) => MediaQuery.of(c).size.shortestSide >= 600;
+
+double _scaleOf(BuildContext c) {
+  final shortest = MediaQuery.of(c).size.shortestSide;
+  return shortest >= 600 ? 1.0 : (shortest / 375).clamp(0.85, 1.15);
+}
+
+// الأعمدة تلقائي من العرض (تابلت: 3 طولي | 4 عرضي) + ارتفاع كارت ثابت
+SliverGridDelegate _statsGridDelegate(BuildContext c) {
+  final s = _scaleOf(c);
+  return SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: _isTabletOf(c) ? 320 : 200,
+    crossAxisSpacing: 10 * s,
+    mainAxisSpacing: 10 * s,
+    mainAxisExtent: 86 * s, // = المحتوى بالظبط (10 + 44 + 18 + 4 + 8)
+  );
+}
+
+// ─────────────────────────────────────────────
 //  Helper Functions
 // ─────────────────────────────────────────────
-Color _getIconBgColor(String title) {
-  switch (title.toLowerCase()) {
-    case 'leads':
-      return const Color(0xFFE8F0FE);
-    case 'fresh':
-      return const Color(0xFFE8F0FE);
-    case 'follow up':
-    case 'follow':
-      return const Color(0xFFE8F0FE);
-    case 'follow after meeting':
-    case 'long follow':
-      return const Color(0xFFE8F0FE);
-    case 'interested':
-      return const Color(0xFFE8F0FE);
-    case 'not interested':
-      return const Color(0xFFE8F0FE);
-    case 'done deal':
-      return const Color(0xFFE8F0FE);
-    case 'no answer':
-      return const Color(0xFFE8F0FE);
-    case 'transfer':
-      return const Color(0xFFE8F0FE);
-    case 'pending':
-      return const Color(0xFFE8F0FE);
-    case 'meeting':
-      return const Color(0xFFE8F0FE);
-    case 'cancel meeting':
-      return const Color(0xFFE8F0FE);
-    case 'assigned':
-      return const Color(0xFFE8F0FE);
-    case 'delivered':
-      return const Color(0xFFE8F0FE);
-    default:
-      return const Color(0xFFE8F0FE);
-  }
-}
+Color _getIconBgColor(String title) => const Color(0xFFE8F0FE);
 
 Color _getIconColor(String title) {
   switch (title.toLowerCase()) {
     case 'leads':
       return const Color(0xFF2563EB);
-    case 'fresh':
-      return const Color(0xFF003178);
-    case 'follow up':
-    case 'follow':
-      return const Color(0xFF003178);
-    case 'follow after meeting':
-    case 'long follow':
-      return const Color(0xFF003178);
-    case 'interested':
-      return const Color(0xFF003178);
-    case 'not interested':
-      return const Color(0xFF003178);
-    case 'done deal':
-      return const Color(0xFF003178);
-    case 'no answer':
-      return const Color(0xFF003178);
-    case 'transfer':
-      return const Color(0xFF003178);
-    case 'pending':
-      return const Color(0xFF003178);
-    case 'meeting':
-      return const Color(0xFF003178);
-    case 'cancel meeting':
-      return const Color(0xFF003178);
-    case 'assigned':
-      return const Color(0xFF003178);
     case 'delivered':
       return const Color(0xFF16A34A);
     default:
@@ -91,61 +49,24 @@ Color _getIconColor(String title) {
   }
 }
 
-Color _getProgressColor(String title) {
-  switch (title.toLowerCase()) {
-    case 'fresh':
-    case 'no answer':
-    case 'cancel meeting':
-      return const Color(0xFF003178);
-    case 'interested':
-      return const Color(0xFF003178);
-    case 'follow after meeting':
-    case 'long follow':
-    case 'meeting':
-    case 'assigned':
-    case 'delivered':
-      return const Color(0xFF003178);
-    case 'not interested':
-      return const Color(0xFF003178);
-    case 'pending':
-      return const Color(0xFF003178);
-    default:
-      return const Color(0xFF003178);
-  }
-}
+Color _getProgressColor(String title) => const Color(0xFF003178);
 
 // ─────────────────────────────────────────────
-//  Shimmer Component
+//  Shimmer (private عشان ما يتعارضش مع اللي في الـ Dashboard)
 // ─────────────────────────────────────────────
-class MarketerDashboardShimmer extends StatelessWidget {
-  const MarketerDashboardShimmer({super.key});
+class _MarketerShimmer extends StatelessWidget {
+  const _MarketerShimmer();
 
   @override
   Widget build(BuildContext context) {
-    final bool isTabletDevice = () {
-      final data = MediaQuery.of(context);
-      final physicalSize = data.size;
-      final diagonal = math.sqrt(
-        math.pow(physicalSize.width, 2) + math.pow(physicalSize.height, 2),
-      );
-      final inches = diagonal / (data.devicePixelRatio * 160);
-      return inches >= 7.0;
-    }();
-
-    final double tabletScale = isTabletDevice ? 0.85 : 1.0;
-    final double tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
-    final double tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
+    final s = _scaleOf(context);
+    final isTablet = _isTabletOf(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GridView.builder(
-      padding: EdgeInsets.only(top: (8 * tabletHeightScale).h),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: isTabletDevice ? 3 : 2,
-        crossAxisSpacing: (16 * tabletWidthScale).w,
-        mainAxisSpacing: (16 * tabletHeightScale).h,
-        childAspectRatio: isTabletDevice ? 2.0 : 1.8,
-      ),
-      itemCount: isTabletDevice ? 9 : 6,
+      padding: EdgeInsets.only(top: 8 * s),
+      gridDelegate: _statsGridDelegate(context),
+      itemCount: isTablet ? 12 : 6,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemBuilder: (_, __) {
@@ -153,10 +74,10 @@ class MarketerDashboardShimmer extends StatelessWidget {
           baseColor: isDark ? Colors.grey[800]! : Colors.grey[300]!,
           highlightColor: isDark ? Colors.grey[700]! : Colors.grey[100]!,
           child: Container(
-            padding: EdgeInsets.all((14 * tabletScale).r),
+            padding: EdgeInsets.all(14 * s),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular((16 * tabletScale).r),
+              borderRadius: BorderRadius.circular(16 * s),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -165,29 +86,27 @@ class MarketerDashboardShimmer extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      height: (44 * tabletHeightScale).h,
-                      width: (44 * tabletWidthScale).w,
+                      height: 44 * s,
+                      width: 44 * s,
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(
-                          (12 * tabletScale).r,
-                        ),
+                        borderRadius: BorderRadius.circular(12 * s),
                       ),
                     ),
-                    SizedBox(width: (10 * tabletWidthScale).w),
+                    SizedBox(width: 10 * s),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            height: (10 * tabletHeightScale).h,
-                            width: (60 * tabletWidthScale).w,
+                            height: 10 * s,
+                            width: 60 * s,
                             color: Colors.white,
                           ),
-                          SizedBox(height: (6 * tabletHeightScale).h),
+                          SizedBox(height: 6 * s),
                           Container(
-                            height: (22 * tabletHeightScale).h,
-                            width: (40 * tabletWidthScale).w,
+                            height: 22 * s,
+                            width: 40 * s,
                             color: Colors.white,
                           ),
                         ],
@@ -196,11 +115,11 @@ class MarketerDashboardShimmer extends StatelessWidget {
                   ],
                 ),
                 Container(
-                  height: (5 * tabletHeightScale).h,
+                  height: 5 * s,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular((6 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(6 * s),
                   ),
                 ),
               ],
@@ -213,7 +132,7 @@ class MarketerDashboardShimmer extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-//  Main Marketer Dashboard Screen
+//  Main Marketer Data Dashboard Screen
 // ─────────────────────────────────────────────
 class MarketerDataDashboardScreen extends StatefulWidget {
   const MarketerDataDashboardScreen({super.key});
@@ -221,46 +140,83 @@ class MarketerDataDashboardScreen extends StatefulWidget {
   @override
   State<MarketerDataDashboardScreen> createState() =>
       _MarketerDashboardScreenState();
+}
+
+class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
+    with WidgetsBindingObserver {
+  late GetLeadsMarketerCubit _marketerCubit;
+  String _userName = 'User';
+
+  // ✅ بيتحدّثوا في كل build حسب الشاشة الحالية
+  double _scale = 1.0;
+  double _s(double v) => v * _scale; // بديل .w / .h / .sp / .r
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadUserName();
+
+    _marketerCubit = GetLeadsMarketerCubit(GetLeadsService())
+      ..fetchMarketerDataDashboard();
+
+    context.read<NotificationCubit>().initNotifications();
+    context.read<NotificationCubit>().fetchNotifications();
+
+    print("init notifications called");
+  }
+
+  // ✅ الاسم بيتحمّل مرة واحدة (كان FutureBuilder بيتعمل من جديد في كل build)
+  Future<void> _loadUserName() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _userName = prefs.getString('name') ?? 'User';
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      print("App resumed — refreshing marketer dashboard...");
+      _marketerCubit.fetchMarketerDataDashboard();
+      context.read<NotificationCubit>().fetchNotifications();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _marketerCubit.close();
+    super.dispose();
+  }
 
   // ── Icon Box ──
-  static Widget _iconBox(
-    IconData icon,
-    void Function() onPressed,
-    BuildContext context, {
-    required bool isTabletDevice,
-    required double tabletScale,
-    required double tabletFontScale,
-    required double tabletWidthScale,
-    required double tabletHeightScale,
-    int? badgeCount, // ✅ جديد
-  }) {
+  Widget _iconBox(IconData icon, void Function() onPressed, {int? badgeCount}) {
     final Widget button = Container(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular((12 * tabletScale).r),
+        borderRadius: BorderRadius.circular(_s(12)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
-            spreadRadius: (1 * tabletScale).r,
-            blurRadius: (10 * tabletScale).r,
+            spreadRadius: _s(1),
+            blurRadius: _s(10),
           ),
         ],
       ),
       child: IconButton(
         icon: Icon(
           icon,
-          size: (24 * tabletFontScale).sp,
+          size: _s(24),
           color:
               Theme.of(context).brightness == Brightness.light
                   ? Constants.mainlightmodecolor
                   : Constants.mainDarkmodecolor,
         ),
         onPressed: onPressed,
-        padding: EdgeInsets.all((8 * tabletScale).r),
-        constraints: BoxConstraints(
-          minWidth: (40 * tabletWidthScale).w,
-          minHeight: (40 * tabletHeightScale).h,
-        ),
+        padding: EdgeInsets.all(_s(8)),
+        constraints: BoxConstraints(minWidth: _s(40), minHeight: _s(40)),
       ),
     );
 
@@ -276,14 +232,11 @@ class MarketerDataDashboardScreen extends StatefulWidget {
           right: -2,
           top: -2,
           child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: (5 * tabletScale).r,
-              vertical: (2 * tabletScale).r,
-            ),
-            constraints: BoxConstraints(minWidth: (18 * tabletScale).r),
+            padding: EdgeInsets.symmetric(horizontal: _s(5), vertical: _s(2)),
+            constraints: BoxConstraints(minWidth: _s(18)),
             decoration: BoxDecoration(
               color: Colors.red,
-              borderRadius: BorderRadius.circular((10 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(10)),
               border: Border.all(color: Colors.white, width: 1.2),
             ),
             child: Text(
@@ -291,7 +244,7 @@ class MarketerDataDashboardScreen extends StatefulWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white,
-                fontSize: (9 * tabletFontScale).sp,
+                fontSize: _s(9),
                 fontWeight: FontWeight.w700,
                 height: 1,
               ),
@@ -302,19 +255,13 @@ class MarketerDataDashboardScreen extends StatefulWidget {
     );
   }
 
-  // ── Dashboard Card (Same design as Admin) ──
-  static Widget _dashboardCard(
+  // ── Dashboard Card ──
+  Widget _dashboardCard(
     String title,
     String number,
-    IconData? icon,
-    BuildContext context, {
+    IconData? icon, {
     void Function()? onTap,
     required int totalCount,
-    required bool isTabletDevice,
-    required double tabletScale,
-    required double tabletFontScale,
-    required double tabletWidthScale,
-    required double tabletHeightScale,
   }) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     final count = int.tryParse(number) ?? 0;
@@ -355,8 +302,6 @@ class MarketerDataDashboardScreen extends StatefulWidget {
         selectedIcon = Icons.hourglass_empty_rounded;
         break;
       case 'done deal':
-        selectedIcon = Icons.celebration;
-        break;
       case 'eoi':
         selectedIcon = Icons.celebration;
         break;
@@ -385,50 +330,41 @@ class MarketerDataDashboardScreen extends StatefulWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular((14 * tabletScale).r),
+      borderRadius: BorderRadius.circular(_s(14)),
       child: Container(
-        padding: EdgeInsets.fromLTRB(
-          (10 * tabletScale).r,
-          (10 * tabletScale).r,
-          (10 * tabletScale).r,
-          (8 * tabletScale).r,
-        ),
+        padding: EdgeInsets.fromLTRB(_s(10), _s(10), _s(10), _s(8)),
         decoration: BoxDecoration(
           color: isDarkMode ? const Color(0xff1e1e1e) : Colors.white,
-          borderRadius: BorderRadius.circular((14 * tabletScale).r),
+          borderRadius: BorderRadius.circular(_s(14)),
           boxShadow: [
             BoxShadow(
               color:
                   isDarkMode
                       ? Colors.black.withOpacity(0.2)
                       : Colors.black.withOpacity(0.05),
-              blurRadius: (6 * tabletScale).r,
-              offset: Offset(0, (2 * tabletHeightScale).h),
+              blurRadius: _s(6),
+              offset: Offset(0, _s(2)),
             ),
           ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // ── Icon (left) + Title & Number (right) ──
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  height: (40 * tabletHeightScale).h,
-                  width: (40 * tabletWidthScale).w,
+                  height: _s(40),
+                  width: _s(40),
                   decoration: BoxDecoration(
                     color: isDarkMode ? iconColor.withOpacity(0.15) : iconBg,
-                    borderRadius: BorderRadius.circular((10 * tabletScale).r),
+                    borderRadius: BorderRadius.circular(_s(10)),
                   ),
-                  child: Icon(
-                    selectedIcon,
-                    color: iconColor,
-                    size: (20 * tabletFontScale).sp,
-                  ),
+                  child: Icon(selectedIcon, color: iconColor, size: _s(20)),
                 ),
-                SizedBox(width: (8 * tabletWidthScale).w),
+                SizedBox(width: _s(8)),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,19 +373,21 @@ class MarketerDataDashboardScreen extends StatefulWidget {
                       Text(
                         title.toUpperCase(),
                         style: TextStyle(
-                          fontSize: (9 * tabletFontScale).sp,
+                          fontSize: _s(9),
                           color: isDarkMode ? Colors.white54 : Colors.blueGrey,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.4,
+                          height: 1.1,
                         ),
+                        // ✅ سطرين بدل سطر مقطوع
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
                       ),
-                      SizedBox(height: (2 * tabletHeightScale).h),
+                      SizedBox(height: _s(2)),
                       Text(
                         number.isEmpty ? '0' : number,
                         style: TextStyle(
-                          fontSize: (20 * tabletFontScale).sp,
+                          fontSize: _s(20),
                           color:
                               isDarkMode
                                   ? Colors.white
@@ -463,13 +401,12 @@ class MarketerDataDashboardScreen extends StatefulWidget {
                 ),
               ],
             ),
-            SizedBox(height: (18 * tabletHeightScale).h),
-            // ── Progress Bar ──
+            SizedBox(height: _s(18)),
             ClipRRect(
-              borderRadius: BorderRadius.circular((4 * tabletScale).r),
+              borderRadius: BorderRadius.circular(_s(4)),
               child: LinearProgressIndicator(
                 value: progress,
-                minHeight: (4 * tabletHeightScale).h,
+                minHeight: _s(4),
                 backgroundColor: Colors.grey.withOpacity(0.15),
                 valueColor: AlwaysStoppedAnimation<Color>(progressColor),
               ),
@@ -479,147 +416,77 @@ class MarketerDataDashboardScreen extends StatefulWidget {
       ),
     );
   }
-}
-
-class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
-    with WidgetsBindingObserver {
-  late GetLeadsMarketerCubit _marketerCubit;
-  final String _userName = 'User';
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    checkAuth();
-
-    _marketerCubit = GetLeadsMarketerCubit(GetLeadsService())
-      ..fetchMarketerDataDashboard();
-
-    context.read<NotificationCubit>().initNotifications();
-    context.read<NotificationCubit>().fetchNotifications(); // ✅ ضيف السطر ده
-
-    print("init notifications called");
-  }
-
-  Future<String> checkAuth() async {
-    final prefs = await SharedPreferences.getInstance();
-    final name = prefs.getString('name');
-    return name ?? 'User';
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      print("App resumed — refreshing marketer dashboard...");
-      _marketerCubit.fetchMarketerDataDashboard();
-      context.read<NotificationCubit>().fetchNotifications(); // ✅ ضيف السطر ده
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _marketerCubit.close();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
-    final bool isTabletDevice = () {
-      final data = MediaQuery.of(context);
-      final physicalSize = data.size;
-      final diagonal = math.sqrt(
-        math.pow(physicalSize.width, 2) + math.pow(physicalSize.height, 2),
-      );
-      final inches = diagonal / (data.devicePixelRatio * 160);
-      return inches >= 7.0;
-    }();
+    final isTablet = _isTabletOf(context);
+    _scale = _scaleOf(context);
 
-    final double tabletScale = isTabletDevice ? 0.85 : 1.0;
-    final double tabletFontScale = isTabletDevice ? 0.9 : 1.0;
-    final double tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
-    final double tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
-    final int crossAxisCount = isTabletDevice ? 3 : 2;
-    final double childAspectRatio = isTabletDevice ? 2.1 : 2.0;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+
     return BlocProvider.value(
       value: _marketerCubit,
       child: Scaffold(
         backgroundColor:
-            Theme.of(context).brightness == Brightness.light
+            isLight
                 ? Constants.backgroundlightmode
                 : Constants.backgroundDarkmode,
         appBar: AppBar(
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios, color: Colors.black),
+            // ✅ كان أسود ثابت → بيختفي في الدارك مود
+            icon: Icon(
+              Icons.arrow_back_ios,
+              color: isLight ? Colors.black : Colors.white,
+            ),
             onPressed: () {
               Navigator.pop(context);
             },
           ),
           backgroundColor:
-              Theme.of(context).brightness == Brightness.light
-                  ? Colors.white
-                  : Constants.backgroundDarkmode,
+              isLight ? Colors.white : Constants.backgroundDarkmode,
           elevation: 0,
-          toolbarHeight: isTabletDevice ? (120 * tabletHeightScale).h : 100.h,
+          // ✅ ارتفاع ثابت (الـ AppBar بيضيف الـ status bar لوحده)
+          toolbarHeight: _s(isTablet ? 96 : 84),
           automaticallyImplyLeading: false,
           title: Row(
             children: [
-              FutureBuilder<String>(
-                future: checkAuth(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const CircularProgressIndicator();
-                  } else {
-                    final name = snapshot.data ?? 'User';
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          style: TextStyle(
-                            fontSize: (18 * tabletFontScale).sp,
-                            fontWeight: FontWeight.bold,
-                            color:
-                                Theme.of(context).brightness == Brightness.light
-                                    ? const Color(0xff080719)
-                                    : Colors.white,
-                          ),
-                        ),
-                        Text(
-                          'Marketer',
-                          style: TextStyle(
-                            color: Colors.blueGrey,
-                            fontSize: (16 * tabletFontScale).sp,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    );
-                  }
-                },
+              // ✅ Expanded: الاسم الطويل يتقص بدل ما يزق أيقونة الإشعارات
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _userName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: _s(18),
+                        fontWeight: FontWeight.bold,
+                        color: isLight ? const Color(0xff080719) : Colors.white,
+                      ),
+                    ),
+                    Text(
+                      'Marketer',
+                      style: TextStyle(
+                        color: Colors.blueGrey,
+                        fontSize: _s(16),
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const Spacer(),
               BlocBuilder<NotificationCubit, NotificationState>(
                 builder: (context, notifState) {
-                  return MarketerDataDashboardScreen._iconBox(
-                    Icons.notifications_none,
-                    () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder:
-                              (context) => const SalesNotificationsScreen(),
-                        ),
-                      );
-                    },
-                    context,
-                    isTabletDevice: isTabletDevice,
-                    tabletScale: tabletScale,
-                    tabletFontScale: tabletFontScale,
-                    tabletWidthScale: tabletWidthScale,
-                    tabletHeightScale: tabletHeightScale,
-                    badgeCount: notifState.unreadCount, // ✅
-                  );
+                  return _iconBox(Icons.notifications_none, () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SalesNotificationsScreen(),
+                      ),
+                    );
+                  }, badgeCount: notifState.unreadCount);
                 },
               ),
             ],
@@ -632,26 +499,22 @@ class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
           },
           color: Constants.maincolor,
           backgroundColor:
-              Theme.of(context).brightness == Brightness.light
-                  ? Colors.white
-                  : Constants.backgroundDarkmode,
-          strokeWidth: (3 * tabletScale).r,
-          displacement: (40 * tabletHeightScale).h,
+              isLight ? Colors.white : Constants.backgroundDarkmode,
+          strokeWidth: _s(3),
+          displacement: _s(40),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: (16 * tabletWidthScale).w,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: _s(16)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(height: (16 * tabletHeightScale).h),
+                  SizedBox(height: _s(16)),
                   BlocBuilder<GetLeadsMarketerCubit, GetLeadsMarketerState>(
                     builder: (context, state) {
                       // ── Loading ──
                       if (state is GetMarketerDashboardLoading) {
-                        return const MarketerDashboardShimmer();
+                        return const _MarketerShimmer();
                       }
 
                       // ── Success ──
@@ -668,17 +531,11 @@ class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
 
                         final List<Widget> statCards = [
                           // ── Leads Total Card ──
-                          MarketerDataDashboardScreen._dashboardCard(
+                          _dashboardCard(
                             'Leads',
                             '$totalLeads',
                             Icons.group_rounded,
-                            context,
                             totalCount: totalLeads.toInt(),
-                            isTabletDevice: isTabletDevice,
-                            tabletScale: tabletScale,
-                            tabletFontScale: tabletFontScale,
-                            tabletWidthScale: tabletWidthScale,
-                            tabletHeightScale: tabletHeightScale,
                             onTap: () {
                               Navigator.push(
                                 context,
@@ -693,9 +550,7 @@ class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
                                           showDuplicatesOnly: true,
                                           data: false,
                                           transferefromdata: false,
-                                          leadsCount:
-                                              totalLeads
-                                                  .toInt(), // ✅ بعت الـ count
+                                          leadsCount: totalLeads.toInt(),
                                         ),
                                       ),
                                 ),
@@ -706,17 +561,11 @@ class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
                           // ── Stage Cards ──
                           ...stageMap.entries.map((entry) {
                             final stageData = entry.value;
-                            return MarketerDataDashboardScreen._dashboardCard(
+                            return _dashboardCard(
                               entry.key,
                               (stageData.leadCount ?? 0).toString(),
                               Icons.timeline,
-                              context,
                               totalCount: totalLeads.toInt(),
-                              isTabletDevice: isTabletDevice,
-                              tabletScale: tabletScale,
-                              tabletFontScale: tabletFontScale,
-                              tabletWidthScale: tabletWidthScale,
-                              tabletHeightScale: tabletHeightScale,
                               onTap: () {
                                 Navigator.push(
                                   context,
@@ -733,8 +582,7 @@ class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
                                             data: false,
                                             transferefromdata: false,
                                             leadsCount:
-                                                stageData.leadCount
-                                                    ?.toInt(), // ✅ بعت الـ count
+                                                stageData.leadCount?.toInt(),
                                           ),
                                         ),
                                   ),
@@ -745,13 +593,7 @@ class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
                         ];
 
                         return GridView.builder(
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: crossAxisCount,
-                                crossAxisSpacing: (10 * tabletWidthScale).w,
-                                mainAxisSpacing: (10 * tabletHeightScale).h,
-                                childAspectRatio: childAspectRatio,
-                              ),
+                          gridDelegate: _statsGridDelegate(context),
                           itemCount: statCards.length,
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
@@ -762,23 +604,19 @@ class _MarketerDashboardScreenState extends State<MarketerDataDashboardScreen>
                       // ── Error / Empty ──
                       return Center(
                         child: Padding(
-                          padding: EdgeInsets.all((16 * tabletScale).r),
+                          padding: EdgeInsets.all(_s(16)),
                           child: Text(
                             "No Data found",
                             style: TextStyle(
-                              fontSize: (16 * tabletFontScale).sp,
-                              color:
-                                  Theme.of(context).brightness ==
-                                          Brightness.light
-                                      ? Colors.black87
-                                      : Colors.white70,
+                              fontSize: _s(16),
+                              color: isLight ? Colors.black87 : Colors.white70,
                             ),
                           ),
                         ),
                       );
                     },
                   ),
-                  SizedBox(height: (20 * tabletHeightScale).h),
+                  SizedBox(height: _s(20)),
                 ],
               ),
             ),

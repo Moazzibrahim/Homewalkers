@@ -55,6 +55,12 @@ class _MarketierTabsScreenState extends State<MarketierTabsScreen> {
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
+    // ✅ shortestSide ثابت في portrait/landscape → التابلت = 600 فأكتر
+    final bool tablet = MediaQuery.of(context).size.shortestSide >= 600;
+    final double barHeight = tablet ? 74 : 66;
+    final double iconSize = tablet ? 30 : 24;
+    final double fontSize = tablet ? 12 : 10;
+
     return Scaffold(
       backgroundColor:
           isDarkMode
@@ -159,39 +165,50 @@ class _MarketierTabsScreenState extends State<MarketierTabsScreen> {
         ),
         child: SafeArea(
           child: Container(
-            height: 66,
+            height: barHeight,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildNavItem(
-                  index: 0,
-                  icon: Icons.dashboard_outlined,
-                  activeIcon: Icons.dashboard,
-                  label: 'DASHBOARD',
+            // ✅ الأيقونات متتمطّطش على عرض 1280 في landscape
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildNavItem(
+                      index: 0,
+                      icon: Icons.dashboard_outlined,
+                      activeIcon: Icons.dashboard,
+                      label: 'DASHBOARD',
+                      iconSize: iconSize,
+                      fontSize: fontSize,
+                    ),
+                    _buildNavItem(
+                      index: 1,
+                      icon: Icons.people_outline,
+                      activeIcon: Icons.people,
+                      label: 'LEADS',
+                      iconSize: iconSize,
+                      fontSize: fontSize,
+                    ),
+                    _buildNavItem(
+                      index: 2,
+                      icon: Icons.person_outline,
+                      activeIcon: Icons.person,
+                      label: 'PROFILE',
+                      iconSize: iconSize,
+                      fontSize: fontSize,
+                    ),
+                    _buildNavItem(
+                      index: 3,
+                      icon: Icons.menu_outlined,
+                      activeIcon: Icons.menu,
+                      label: 'MENU',
+                      iconSize: iconSize,
+                      fontSize: fontSize,
+                    ),
+                  ],
                 ),
-
-                _buildNavItem(
-                  index: 1,
-                  icon: Icons.people_outline,
-                  activeIcon: Icons.people,
-                  label: 'LEADS',
-                ),
-
-                _buildNavItem(
-                  index: 2,
-                  icon: Icons.person_outline,
-                  activeIcon: Icons.person,
-                  label: 'PROFILE',
-                ),
-
-                _buildNavItem(
-                  index: 3,
-                  icon: Icons.menu_outlined,
-                  activeIcon: Icons.menu,
-                  label: 'MENU',
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -205,10 +222,15 @@ class _MarketierTabsScreenState extends State<MarketierTabsScreen> {
     required IconData icon,
     required IconData activeIcon,
     required String label,
+    required double iconSize,
+    required double fontSize,
   }) {
     final bool isActive = _currentIndex == index;
-
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final Color color =
+        isActive
+            ? Constants.mainlightmodecolor
+            : (isDarkMode ? Colors.grey[400]! : Colors.grey[600]!);
 
     return GestureDetector(
       onTap: () => _onTap(index),
@@ -219,25 +241,13 @@ class _MarketierTabsScreenState extends State<MarketierTabsScreen> {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              isActive ? activeIcon : icon,
-              color:
-                  isActive
-                      ? Constants.mainlightmodecolor
-                      : (isDarkMode ? Colors.grey[400] : Colors.grey[600]),
-              size: 24,
-            ),
-
+            Icon(isActive ? activeIcon : icon, color: color, size: iconSize),
             const SizedBox(height: 4),
-
             Text(
               label,
               style: TextStyle(
-                color:
-                    isActive
-                        ? Constants.mainlightmodecolor
-                        : (isDarkMode ? Colors.grey[400] : Colors.grey[600]),
-                fontSize: 10,
+                color: color,
+                fontSize: fontSize,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
                 letterSpacing: 0.5,
               ),
