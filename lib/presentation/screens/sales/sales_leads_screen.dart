@@ -25,6 +25,7 @@ import 'package:homewalkers_app/presentation/screens/sales/sales_data_dashboard_
 import 'package:homewalkers_app/presentation/screens/sales/sales_leads_details_screen.dart';
 import 'package:homewalkers_app/presentation/screens/sales_tabs_screen.dart';
 import 'package:homewalkers_app/presentation/viewModels/Marketer/leads/cubit/edit_lead/edit_lead_cubit.dart';
+import 'package:homewalkers_app/presentation/viewModels/Marketer/leads/cubit/edit_lead/lead_reeive_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/meeting/cubit/meetingcomments_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/get_all_sales/get_all_sales_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/get_leads_sales/get_leads_cubit.dart';
@@ -339,6 +340,53 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
   bool _isFetchingMore = false;
   late final WaUnreadCubit _waUnread;
   late final LeadChatResolver _chatResolver;
+  late final LeadReceiveCubit _receiveCubit; // ✅ عدّاد + Bulk receive
+
+  // ✅ assign == true بنسيبها fallback عشان Main لسه مابيرجعش locked
+  bool _isLocked(LeadPagination lead) =>
+      lead.locked == true || lead.assign == true;
+
+  bool get _selectionHasLocked => _selectedLeads.any(_isLocked);
+
+  List<String> _lockedIds = [];
+  int _lockedRequest = 0; // عشان نتيجة فلتر قديم ماتكتبش فوق الجديد
+
+  String? get _searchTerm {
+    final typed = nameController.text.trim();
+    return typed.isNotEmpty ? typed : _currentFilterName;
+  }
+
+  Future<void> _loadLockedIds() async {
+    final request = ++_lockedRequest;
+    final cubit = context.read<GetLeadsCubit>();
+    setState(() => _lockedIds = []);
+
+    await _receiveCubit.loadPendingCount();
+    final pending = _receiveCubit.state.pending;
+    if (!mounted || request != _lockedRequest || pending <= 0) return;
+
+    try {
+      final ids = await cubit.fetchLockedIds(
+        search: _searchTerm,
+        developerId: _currentFilterDeveloperId,
+        projectId: _currentFilterProjectId,
+        channelId: _currentFilterChannelId,
+        stageId: _currentFilterStageId ?? widget.stageId,
+        stageDateFrom: _currentFilterStageDateFrom,
+        stageDateTo: _currentFilterStageDateTo,
+        creationDateFrom: _currentFilterCreationDateFrom,
+        creationDateTo: _currentFilterCreationDateTo,
+        data: widget.data,
+        transferefromdata: widget.transferfromdata,
+        maxLocked: pending,
+      );
+      if (mounted && request == _lockedRequest) {
+        setState(() => _lockedIds = ids);
+      }
+    } catch (e) {
+      log("locked ids: $e");
+    }
+  }
 
   // ✅ دالة لتحديث الفلاتر من الـ Dialog
   void _updateFilters({
@@ -380,6 +428,8 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
     _scrollController.addListener(_onScroll);
     _waUnread = WaUnreadCubit(WaChatApi())..init(); // 👈 جديد
     _chatResolver = LeadChatResolver(); //
+    _receiveCubit = LeadReceiveCubit(LeadReceiveApiService());
+    //   ..loadPendingCount();
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       log("🚀 ============ SALES LEADS SCREEN INIT ============");
@@ -436,10 +486,94 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
     _scrollController.removeListener(_onScroll);
     _waUnread.close(); // 👈 جديد
     _chatResolver.dispose(); // 👈
+    _receiveCubit.close();
     _scrollController.dispose();
     nameController.dispose();
     _debounceTimer?.cancel(); // إلغاء التايمر عند الخروج
     super.dispose();
+  }
+
+  // ✅ إعادة تحميل القايمة من الأول بنفس البحث والفلاتر + العدّاد
+  Future<void> _refreshLeads() async {
+    if (!mounted) return;
+    _chatResolver.reset();
+    await Future.wait([
+      context.read<GetLeadsCubit>().fetchSalesLeadsWithPagination(
+        data: widget.data,
+        transferefromdata: widget.transferfromdata,
+        stageId: _currentFilterStageId ?? widget.stageId,
+        search:
+            nameController.text.isNotEmpty ? nameController.text.trim() : null,
+        developerId: _currentFilterDeveloperId,
+        projectId: _currentFilterProjectId,
+        channelId: _currentFilterChannelId,
+        creationDateFrom: _currentFilterCreationDateFrom,
+        creationDateTo: _currentFilterCreationDateTo,
+        stageDateFrom: _currentFilterStageDateFrom,
+        stageDateTo: _currentFilterStageDateTo,
+        resetPagination: true,
+      ),
+      // _receiveCubit.loadPendingCount(),
+    ]);
+  }
+
+  void _clearSelection() {
+    setState(() {
+      _showCheckboxes = false;
+      _selectedLeads.clear();
+      _selectedLeadIds.clear();
+    });
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  // ✅ 1.4 Bulk receive: يا إما ids المحددة يا إما الكل
+  Future<void> _bulkReceive({List<String>? ids}) async {
+    // تأكيد قبل الاستلام
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (dialogContext) => AlertDialog(
+            title: const Text("Confirmation"),
+            content: Text(
+              ids == null
+                  ? "Receive all ${_receiveCubit.state.pending} pending leads?"
+                  : "Receive ${ids.length} selected leads?",
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text("Cancel"),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text("Receive"),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final result =
+          ids == null
+              ? await _receiveCubit.receiveAll()
+              : await _receiveCubit.receiveSelected(ids);
+      if (!mounted) return;
+      _clearSelection();
+      _showMessage(
+        "Received ${result.received}"
+        "${result.skipped > 0 ? ', skipped ${result.skipped}' : ''}",
+      );
+      await _refreshLeads(); // عشان البيانات الحقيقية ترجع
+    } catch (e) {
+      _showMessage(e.toString()); // message السيرفر
+    }
   }
 
   String formatDateTimeToDubai(String dateStr) {
@@ -491,7 +625,12 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
     final double tabletWidthScale = isTabletDevice ? 0.85 : 1.0;
     final double tabletHeightScale = isTabletDevice ? 0.9 : 1.0;
 
-    return BlocBuilder<GetLeadsCubit, GetLeadsState>(
+    return BlocConsumer<GetLeadsCubit, GetLeadsState>(
+      listenWhen:
+          (previous, current) =>
+              previous is GetSalesLeadsWithPaginationLoading &&
+              current is! GetSalesLeadsWithPaginationLoading,
+      listener: (context, state) => _loadLockedIds(),
       builder: (context, state) {
         return Scaffold(
           bottomNavigationBar:
@@ -690,9 +829,42 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
   Widget _buildBody(GetLeadsState state) {
     return Column(
       children: [
+        _buildReceiveAllBar(), // ✅ Receive all (N)
         _buildActionButtons(), // الأزرار (Edit, Add Meeting, Create Lead)
         Expanded(child: _buildLeadsList(state)),
       ],
+    );
+  }
+
+  // ✅ 1.3 + 1.4 : بيظهر بس لو فيه ليدز لسه ماتستلمتش
+  Widget _buildReceiveAllBar() {
+    if (_lockedIds.isEmpty) return const SizedBox.shrink();
+
+    return BlocBuilder<LeadReceiveCubit, LeadReceiveState>(
+      bloc: _receiveCubit,
+      builder: (context, state) {
+        return Padding(
+          padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 5.h),
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Constants.maincolor,
+                padding: EdgeInsets.symmetric(vertical: 12.h),
+              ),
+              onPressed:
+                  state.isReceiving
+                      ? null
+                      : () => _bulkReceive(ids: _lockedIds.take(5000).toList()),
+              icon: const Icon(Icons.download, color: Colors.white),
+              label: Text(
+                "Receive all (${_lockedIds.length})",
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -868,7 +1040,11 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
       return const SizedBox.shrink();
     }
 
-    return Container(
+    // ✅ المقفولين من المحددين
+    final lockedIds =
+        _selectedLeads.where(_isLocked).map((l) => l.id!).toList();
+
+    final selectionBar = Container(
       margin: EdgeInsets.only(bottom: _responsive.verticalPadding.h * 0.5),
       padding: EdgeInsets.symmetric(
         horizontal: _responsive.horizontalPadding.w,
@@ -966,6 +1142,10 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                 InkWell(
                   onTap: () async {
                     if (_selectedLeads.isEmpty) return;
+                    if (_selectionHasLocked) {
+                      _showMessage("Receive the selected leads first.");
+                      return;
+                    }
 
                     await showDialog(
                       context: context,
@@ -1048,6 +1228,10 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                 // =========================
                 InkWell(
                   onTap: () {
+                    if (_selectionHasLocked) {
+                      _showMessage("Receive the selected leads first.");
+                      return;
+                    }
                     if (_selectedLeads.length != 1) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -1092,8 +1276,9 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                 // EDIT - يشتغل بس لو مختار 1
                 // =========================
                 InkWell(
+                  // ✅ الليد المقفول بياناته مخفية، التعديل عليه ممكن يكتب فوق الأصلية
                   onTap:
-                      _selectedLeads.length == 1
+                      _selectedLeads.length == 1 && !_selectionHasLocked
                           ? () async {
                             final selectedLead = _selectedLeads.first;
                             final result = await showDialog(
@@ -1205,6 +1390,27 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
           ),
         ],
       ),
+    );
+
+    if (lockedIds.isEmpty) return selectionBar;
+
+    // ✅ 1.4 زرار Receive selected (n)
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        selectionBar,
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 4.h),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _bulkReceive(ids: lockedIds),
+              icon: const Icon(Icons.download),
+              label: Text("Receive selected (${lockedIds.length})"),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1543,19 +1749,14 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _chatResolver.ensure(
-          leads.map((l) => l.id ?? '').where((id) => id.isNotEmpty),
+          leads
+              .where((l) => !_isLocked(l)) // ✅ المقفول مالوش شات
+              .map((l) => l.id ?? '')
+              .where((id) => id.isNotEmpty),
         );
       });
       return RefreshIndicator(
-        onRefresh: () async {
-          _chatResolver.reset();
-          final cubit = context.read<GetLeadsCubit>();
-          await cubit.fetchSalesLeadsWithPagination(
-            data: widget.data,
-            transferefromdata: widget.transferfromdata,
-            stageId: widget.stageId,
-          );
-        },
+        onRefresh: _refreshLeads,
         child: ListView.builder(
           controller: _scrollController,
           itemCount: leads.length + (_isFetchingMore ? 1 : 0),
@@ -1637,7 +1838,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
   Widget _buildLeadCard(LeadPagination lead) {
     bool isOutdated = false;
     final salesfcmtoken = lead.sales?.teamleader?.fcmToken;
-    final leadassign = lead.assign;
+    final bool isLocked = _isLocked(lead);
     final leadstageupdated = lead.stagedateupdated;
     final leadStagetype = lead.stage?.name ?? "";
 
@@ -1734,7 +1935,8 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
             return;
           }
 
-          if (leadassign == false) {
+          // ✅ 1.1 / 1.2: المقفول مايفتحش التفاصيل، يعرض Receive بس
+          if (!isLocked) {
             await Navigator.push(
               context,
               MaterialPageRoute(
@@ -1797,46 +1999,9 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                     ),
               ),
             );
-            final cubit = context.read<GetLeadsCubit>();
-            await cubit.fetchSalesLeadsWithPagination(
-              data: widget.data,
-              transferefromdata: widget.transferfromdata,
-              stageId: widget.stageId,
-            );
+            await _refreshLeads(); // ✅ بنفس البحث والفلاتر
           } else {
-            showDialog(
-              context: context,
-              builder: (BuildContext context) {
-                return AlertDialog(
-                  title: Text(
-                    "Attention",
-                    style: TextStyle(fontSize: _responsive.fontSizeLarge.sp),
-                  ),
-                  content: Text(
-                    "You must receive this lead first.",
-                    style: TextStyle(fontSize: _responsive.fontSizeMedium.sp),
-                  ),
-                  actions: [
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        backgroundColor:
-                            Theme.of(context).brightness == Brightness.light
-                                ? Constants.maincolor
-                                : Constants.mainDarkmodecolor,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(
-                        "OK",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: _responsive.fontSizeMedium.sp,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            );
+            _confirmReceive(lead);
           }
         },
         borderRadius: BorderRadius.circular(22.r),
@@ -1974,7 +2139,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                           ],
                         ),
 
-                        if (leadassign == true)
+                        if (isLocked)
                           Padding(
                             padding: EdgeInsets.only(top: 6.h),
                             child: const Row(
@@ -2005,7 +2170,12 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                                 ),
                               ),
                             ),
-                            if (leadassign == true) _buildDownloadButton(lead),
+                            if (isLocked)
+                              Icon(
+                                Icons.lock_outline,
+                                color: Colors.grey,
+                                size: 22.sp,
+                              ),
                           ],
                         ),
 
@@ -2087,54 +2257,14 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                         SizedBox(height: 5.h),
 
                         // ── PHONE + ACTION BUTTONS ────────────────────
-                        Row(
-                          children: [
-                            Expanded(
-                              child: InkWell(
-                                onTap: () {
-                                  final phone = lead.phone ?? '';
-                                  String formatted;
-                                  if (phone.startsWith('+')) {
-                                    // إذا كان الرقم يبدأ بـ + بالفعل، استخدمه كما هو
-                                    formatted = phone;
-                                  } else if (phone.startsWith('0')) {
-                                    // إذا كان يبدأ بـ 0، استخدمه كما هو
-                                    formatted = phone;
-                                  } else {
-                                    // إذا لم يبدأ بـ 0 أو +، أضف +
-                                    formatted = '+$phone';
-                                  }
-                                  makePhoneCall(formatted);
-                                },
-                                child: ValueListenableBuilder<int>(
-                                  valueListenable: _chatResolver.version,
-                                  builder: (_, __, ___) {
-                                    final hasChat =
-                                        _chatResolver.conversationFor(
-                                          lead.id?.toString() ?? '',
-                                        ) !=
-                                        null;
-                                    return FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      child: Text(
-                                        lead.phone ?? 'N/A',
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          fontSize: (hasChat ? 12 : 16).sp,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                            Row(
-                              children: [
-                                // Phone button
-                                InkWell(
+                        // ✅ مقفول: مفيش اتصال / واتساب / كومنتات / شات
+                        if (isLocked)
+                          _buildLockedActions(lead)
+                        else
+                          Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
                                   onTap: () {
                                     final phone = lead.phone ?? '';
                                     String formatted;
@@ -2150,104 +2280,148 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                                     }
                                     makePhoneCall(formatted);
                                   },
-                                  borderRadius: BorderRadius.circular(40.r),
-                                  child: Container(
-                                    width: 44.w,
-                                    height: 44.w,
-                                    decoration: BoxDecoration(
-                                      color: Colors.grey.shade200,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Icons.phone_in_talk_outlined,
-                                      color: Constants.mainlightmodecolor,
-                                      size: 20.sp,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(width: 10.w),
-                                // WhatsApp button
-                                InkWell(
-                                  onTap: () async {
-                                    final rawPhone =
-                                        (lead.phone?.isNotEmpty == true
-                                                ? lead.phone
-                                                : lead.whatsappnumber)
-                                            ?.replaceAll(RegExp(r'\D'), '') ??
-                                        '';
-                                    final formatted =
-                                        rawPhone.startsWith('0')
-                                            ? rawPhone
-                                            : '+$rawPhone';
-                                    final url = "https://wa.me/$formatted";
-                                    try {
-                                      await launchUrl(
-                                        Uri.parse(url),
-                                        mode: LaunchMode.externalApplication,
-                                      );
-                                    } catch (e) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            "Could not open WhatsApp.",
+                                  child: ValueListenableBuilder<int>(
+                                    valueListenable: _chatResolver.version,
+                                    builder: (_, __, ___) {
+                                      final hasChat =
+                                          _chatResolver.conversationFor(
+                                            lead.id?.toString() ?? '',
+                                          ) !=
+                                          null;
+                                      return FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: Text(
+                                          lead.phone ?? 'N/A',
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: (hasChat ? 12 : 16).sp,
+                                            fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       );
-                                    }
-                                  },
-                                  borderRadius: BorderRadius.circular(40.r),
-                                  child: Container(
-                                    width: 44.w,
-                                    height: 44.w,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xffDCFCE7),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Center(
-                                      child: FaIcon(
-                                        FontAwesomeIcons.whatsapp,
-                                        color: Colors.green,
-                                        size: 22.sp,
+                                    },
+                                  ),
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  // Phone button
+                                  InkWell(
+                                    onTap: () {
+                                      final phone = lead.phone ?? '';
+                                      String formatted;
+                                      if (phone.startsWith('+')) {
+                                        // إذا كان الرقم يبدأ بـ + بالفعل، استخدمه كما هو
+                                        formatted = phone;
+                                      } else if (phone.startsWith('0')) {
+                                        // إذا كان يبدأ بـ 0، استخدمه كما هو
+                                        formatted = phone;
+                                      } else {
+                                        // إذا لم يبدأ بـ 0 أو +، أضف +
+                                        formatted = '+$phone';
+                                      }
+                                      makePhoneCall(formatted);
+                                    },
+                                    borderRadius: BorderRadius.circular(40.r),
+                                    child: Container(
+                                      width: 44.w,
+                                      height: 44.w,
+                                      decoration: BoxDecoration(
+                                        color: Colors.grey.shade200,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(
+                                        Icons.phone_in_talk_outlined,
+                                        color: Constants.mainlightmodecolor,
+                                        size: 20.sp,
                                       ),
                                     ),
                                   ),
-                                ),
-                                SizedBox(width: 10.w),
+                                  SizedBox(width: 10.w),
+                                  // WhatsApp button
+                                  InkWell(
+                                    onTap: () async {
+                                      final rawPhone =
+                                          (lead.phone?.isNotEmpty == true
+                                                  ? lead.phone
+                                                  : lead.whatsappnumber)
+                                              ?.replaceAll(RegExp(r'\D'), '') ??
+                                          '';
+                                      final formatted =
+                                          rawPhone.startsWith('0')
+                                              ? rawPhone
+                                              : '+$rawPhone';
+                                      final url = "https://wa.me/$formatted";
+                                      try {
+                                        await launchUrl(
+                                          Uri.parse(url),
+                                          mode: LaunchMode.externalApplication,
+                                        );
+                                      } catch (e) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              "Could not open WhatsApp.",
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(40.r),
+                                    child: Container(
+                                      width: 44.w,
+                                      height: 44.w,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xffDCFCE7),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Center(
+                                        child: FaIcon(
+                                          FontAwesomeIcons.whatsapp,
+                                          color: Colors.green,
+                                          size: 22.sp,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 10.w),
 
-                                // 💬 COMMENT ICON
-                                InkWell(
-                                  onTap: () => _showCommentsDialog(lead),
-                                  borderRadius: BorderRadius.circular(40.r),
-                                  child: Container(
-                                    width: 44.w,
-                                    height: 44.w,
-                                    decoration: BoxDecoration(
-                                      color: Constants.maincolor.withOpacity(
-                                        0.1,
+                                  // 💬 COMMENT ICON
+                                  InkWell(
+                                    onTap: () => _showCommentsDialog(lead),
+                                    borderRadius: BorderRadius.circular(40.r),
+                                    child: Container(
+                                      width: 44.w,
+                                      height: 44.w,
+                                      decoration: BoxDecoration(
+                                        color: Constants.maincolor.withOpacity(
+                                          0.1,
+                                        ),
+                                        shape: BoxShape.circle,
                                       ),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Icons.comment_outlined,
-                                      color: Constants.maincolor,
-                                      size: 20.sp,
+                                      child: Icon(
+                                        Icons.comment_outlined,
+                                        color: Constants.maincolor,
+                                        size: 20.sp,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                LeadChatButton(
-                                  resolver: _chatResolver,
-                                  leadId: lead.id ?? '',
-                                  size: 44.w,
-                                  iconSize: 20.sp,
-                                  leftGap: 10.w,
-                                  onReturn: _waUnread.refresh,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                                  LeadChatButton(
+                                    resolver: _chatResolver,
+                                    leadId: lead.id ?? '',
+                                    size: 44.w,
+                                    iconSize: 20.sp,
+                                    leftGap: 10.w,
+                                    onReturn: _waUnread.refresh,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
 
                         // SizedBox(height: 12.h),
 
@@ -2312,148 +2486,110 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
     );
   }
 
-  Widget _buildDownloadButton(LeadPagination lead) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(40.r),
-      onTap: () {
-        showDialog(
-          context: context,
-          builder: (context) {
-            return MultiBlocProvider(
-              providers: [
-                BlocProvider(
-                  create: (_) => EditLeadCubit(EditLeadApiService()),
+  // ✅ شكل سطر الأكشن في الليد المقفول
+  Widget _buildLockedActions(LeadPagination lead) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            "${lead.phone ?? '••••••••'}\nReceive to view",
+            style: TextStyle(
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w700,
+              color: Colors.grey,
+            ),
+          ),
+        ),
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(backgroundColor: Constants.maincolor),
+          onPressed: () => _confirmReceive(lead),
+          icon: Icon(Icons.download, color: Colors.white, size: 18.sp),
+          label: const Text("Receive", style: TextStyle(color: Colors.white)),
+        ),
+      ],
+    );
+  }
+
+  // ✅ 1.2 استلام ليد واحد (نفس الـ endpoint القديم)
+  void _confirmReceive(LeadPagination lead) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        bool isLoading = false; // برا الـ StatefulBuilder عشان مايتصفرش
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(
+                "Receive Lead",
+                style: TextStyle(fontSize: _responsive.fontSizeLarge.sp),
+              ),
+              content: Text(
+                "You must receive this lead first. Receive it now?",
+                style: TextStyle(fontSize: _responsive.fontSizeMedium.sp),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isLoading ? null : () => Navigator.pop(dialogContext),
+                  child: const Text("Cancel"),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    backgroundColor: Constants.maincolor,
+                  ),
+                  onPressed:
+                      isLoading
+                          ? null
+                          : () async {
+                            setDialogState(() => isLoading = true);
+                            final editCubit = EditLeadCubit(
+                              EditLeadApiService(),
+                            );
+                            await editCubit.editLeadAssignvalue(
+                              userId: lead.id!,
+                              assign: false,
+                            );
+                            // الـ cubit بيمسك الـ exception، فلازم نشيك الـ state
+                            final result = editCubit.state;
+                            await editCubit.close();
+                            if (!dialogContext.mounted) return;
+                            Navigator.pop(dialogContext);
+                            if (result is EditLeadFailure) {
+                              _showMessage(result.error);
+                              return;
+                            }
+                            await _refreshLeads();
+                          },
+                  child:
+                      isLoading
+                          ? SizedBox(
+                            height: _responsive.iconSizeSmall.h,
+                            width: _responsive.iconSizeSmall.w,
+                            child: const CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                          : const Text(
+                            "Receive",
+                            style: TextStyle(color: Colors.white),
+                          ),
                 ),
               ],
-              child: Builder(
-                builder: (innerContext) {
-                  bool isLoading = false;
-                  return StatefulBuilder(
-                    builder: (context, setState) {
-                      return AlertDialog(
-                        title: Text(
-                          "Confirmation",
-                          style: TextStyle(
-                            fontSize: _responsive.fontSizeLarge.sp,
-                          ),
-                        ),
-                        content: Text(
-                          "Are you sure to receive this lead?",
-                          style: TextStyle(
-                            fontSize: _responsive.fontSizeMedium.sp,
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              backgroundColor: Constants.maincolor,
-                            ),
-                            onPressed: () => Navigator.pop(context),
-                            child: Text(
-                              "Cancel",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: _responsive.fontSizeMedium.sp,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              backgroundColor: Constants.maincolor,
-                            ),
-                            onPressed:
-                                isLoading
-                                    ? null
-                                    : () async {
-                                      setState(() => isLoading = true);
-                                      try {
-                                        await innerContext
-                                            .read<EditLeadCubit>()
-                                            .editLeadAssignvalue(
-                                              userId: lead.id!,
-                                              assign: false,
-                                            );
-                                        if (!context.mounted) return;
-                                        Navigator.pop(innerContext);
-                                        final cubit =
-                                            innerContext.read<GetLeadsCubit>();
-                                        await cubit
-                                            .fetchSalesLeadsWithPagination(
-                                              data: widget.data,
-                                              transferefromdata:
-                                                  widget.transferfromdata,
-                                              stageId:
-                                                  _currentFilterStageId ??
-                                                  widget.stageId,
-                                              // ✅ البحث الحالي
-                                              search:
-                                                  nameController.text.isNotEmpty
-                                                      ? nameController.text
-                                                          .trim()
-                                                      : null,
-                                              // ✅ جميع الفلاتر المخزنة
-                                              developerId:
-                                                  _currentFilterDeveloperId,
-                                              projectId:
-                                                  _currentFilterProjectId,
-                                              channelId:
-                                                  _currentFilterChannelId,
-                                              creationDateFrom:
-                                                  _currentFilterCreationDateFrom,
-                                              creationDateTo:
-                                                  _currentFilterCreationDateTo,
-                                              stageDateFrom:
-                                                  _currentFilterStageDateFrom,
-                                              stageDateTo:
-                                                  _currentFilterStageDateTo,
-                                            );
-                                      } finally {
-                                        if (context.mounted) {
-                                          setState(() => isLoading = false);
-                                        }
-                                      }
-                                    },
-                            child:
-                                isLoading
-                                    ? SizedBox(
-                                      height: _responsive.iconSizeSmall.h,
-                                      width: _responsive.iconSizeSmall.w,
-                                      child: const CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                    : Text(
-                                      "OK",
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: _responsive.fontSizeMedium.sp,
-                                      ),
-                                    ),
-                          ),
-                        ],
-                      );
-                    },
-                  );
-                },
-              ),
             );
           },
         );
       },
-      child: CircleAvatar(
-        radius: _responsive.avatarRadius.r,
-        backgroundColor: Constants.maincolor.withOpacity(0.15),
-        child: Icon(
-          Icons.download,
-          color: Constants.maincolor,
-          size: _responsive.iconSizeLarge.sp,
-        ),
-      ),
     );
   }
 
   void _showCommentsDialog(LeadPagination lead) {
+    // ✅ 1.5 كومنتات الليد المقفول مقفولة
+    if (_isLocked(lead)) {
+      _showMessage("Receive this lead first");
+      return;
+    }
     showDialog(
       context: context,
       builder: (_) {

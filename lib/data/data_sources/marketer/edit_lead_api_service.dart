@@ -2,6 +2,7 @@
 
 import 'dart:convert';
 import 'package:homewalkers_app/core/constants/constants.dart';
+import 'package:homewalkers_app/presentation/widgets/http_interceptor.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -178,24 +179,33 @@ class EditLeadApiService {
 
     if (assign != null) body['assign'] = assign;
 
-    try {
-      final response = await http.put(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          "Authorization": "Bearer ${prefs.getString('token')}",
-        },
-        body: jsonEncode(body),
-      );
-      if (response.statusCode == 200) {
-        print('✅ Lead updated successfully');
-      } else {
-        print('❌ Failed to update lead: ${response.statusCode}');
-        print('Response body: ${response.body}');
-      }
-    } catch (e) {
-      print('❌ Error: $e');
+    // ✅ من غير try/catch: أي فشل لازم يطلع لفوق، وإلا الاستلام هيتحسب ناجح
+    final response = await http.put(
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        "Authorization": "Bearer ${prefs.getString('token')}",
+      },
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode == 200) {
+      print('✅ Lead updated successfully');
+      return;
     }
+
+    print('❌ Failed to update lead: ${response.statusCode}');
+    print('Response body: ${response.body}');
+
+    // رسالة السيرفر للـ 4xx، ورسالة عامة غير كده
+    String message = "Something went wrong, please try again.";
+    try {
+      final json = jsonDecode(response.body);
+      if (response.statusCode < 500 && json['message'] != null) {
+        message = json['message'].toString();
+      }
+    } catch (_) {}
+    throw LeadReceiveException(message);
   }
 
   Future<void> changeLeadToData({List<String>? leadIds}) async {
@@ -315,4 +325,91 @@ class EditLeadApiService {
   Future<void> bulkDeleteLeads({required List<String> ids}) async {
     await bulkUpdateField(ids: ids, key: 'leadisactive', value: "false");
   }
+}
+
+/// نتيجة الـ Bulk receive
+class BulkReceiveResult {
+  final int received; // اتستلموا فعلاً
+  final int skipped; // اتجاهلوا (مش بتوعه أو مستلمين)
+  final int pending; // الباقي بعد العملية
+
+  const BulkReceiveResult({
+    required this.received,
+    required this.skipped,
+    required this.pending,
+  });
+
+  factory BulkReceiveResult.fromJson(Map<String, dynamic> json) =>
+      BulkReceiveResult(
+        received: (json['received'] as num?)?.toInt() ?? 0,
+        skipped: (json['skipped'] as num?)?.toInt() ?? 0,
+        pending: (json['pending'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class LeadReceiveApiService {
+  // getter عشان الـ domain ممكن يتغير وقت التشغيل
+  String get _baseUrl => "${Constants.baseUrl}/lead-receive";
+
+  Future<Map<String, String>> _headers() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ${prefs.getString('token') ?? ''}',
+    };
+  }
+
+  /// GET /lead-receive/count
+  Future<int> getPendingCount() async {
+    final response = await HttpClient.get(
+      Uri.parse("$_baseUrl/count"),
+      headers: await _headers(),
+    );
+    final data = _parse(response.statusCode, response.body);
+    return (data['pending'] as num?)?.toInt() ?? 0;
+  }
+
+  /// POST /lead-receive  →  {"ids": [...]} أو {"all": true}
+  Future<BulkReceiveResult> receive({
+    List<String>? ids,
+    bool all = false,
+  }) async {
+    final response = await HttpClient.post(
+      Uri.parse(_baseUrl),
+      headers: await _headers(),
+      body: jsonEncode(all ? {'all': true} : {'ids': ids}),
+    );
+    return BulkReceiveResult.fromJson(
+      _parse(response.statusCode, response.body),
+    );
+  }
+
+  /// شكل الرد: {status, data} أو {status: fail, message}
+  Map<String, dynamic> _parse(int statusCode, String body) {
+    Map<String, dynamic> json = {};
+    try {
+      json = jsonDecode(body) as Map<String, dynamic>;
+    } catch (_) {
+      // رد مش JSON (مثلاً صفحة خطأ من السيرفر)
+    }
+
+    if (statusCode == 200 || statusCode == 201) {
+      return (json['data'] as Map<String, dynamic>?) ?? {};
+    }
+
+    // 4xx: اعرض رسالة السيرفر | 5xx: رسالة عامة
+    throw LeadReceiveException(
+      statusCode < 500 && json['message'] != null
+          ? json['message'].toString()
+          : "Something went wrong, please try again.",
+    );
+  }
+}
+
+class LeadReceiveException implements Exception {
+  final String message;
+  LeadReceiveException(this.message);
+
+  @override
+  String toString() => message;
 }

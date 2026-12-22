@@ -13,7 +13,7 @@ class GetAllLeadCommentsApiService {
     final Uri url = Uri.parse('${Constants.baseUrl}/Action?leed=$leedId');
 
     try {
-      final response = await http.get(url);
+      final response = await http.get(url, headers: await _getHeaders());
 
       if (response.statusCode == 200) {
         print("url : $url");
@@ -36,7 +36,7 @@ class GetAllLeadCommentsApiService {
   Future<LeadAssignedModel> fetchLeadAssigned(String id) async {
     final Uri url = Uri.parse('${Constants.baseUrl}/LeadAssigned?LeadId=$id');
 
-    final response = await http.get(url);
+    final response = await http.get(url, headers: await _getHeaders());
 
     if (response.statusCode == 200) {
       final jsonData = json.decode(response.body);
@@ -53,7 +53,7 @@ class GetAllLeadCommentsApiService {
   }) async {
     final Uri url = Uri.parse('${Constants.baseUrl}/Action/reply');
 
-    final Map<String, String> headers = {'Content-Type': 'application/json'};
+    final headers = await _getHeaders();
 
     final prefs = await SharedPreferences.getInstance();
     final salesId = prefs.getString('salesId');
@@ -99,7 +99,7 @@ class GetAllLeadCommentsApiService {
       ).replace(queryParameters: queryParameters);
 
       // إرسال الطلب
-      final response = await http.get(uri, headers: _getHeaders());
+      final response = await http.get(uri, headers: await _getHeaders());
 
       // التحقق من حالة الاستجابة
       if (response.statusCode == 200) {
@@ -120,12 +120,30 @@ class GetAllLeadCommentsApiService {
     }
   }
 
-  Map<String, String> _getHeaders() {
+  /// ✅ 1.5: السيرفر بيرجع 200 و "locked": true لو الليد لسه ماتستلمش
+  Future<bool> isLeadLocked(String leadId) async {
+    try {
+      final response = await http.get(
+        Uri.parse('${Constants.baseUrl}/Action/comments/lead/$leadId'),
+        headers: await _getHeaders(),
+      );
+      if (response.statusCode != 200) return false;
+      final json = jsonDecode(response.body);
+      return json is Map && json['locked'] == true;
+    } catch (e) {
+      // فشل الشبكة مايقفلش الشاشة (السيرفر أصلاً بيخفي البيانات)
+      print('isLeadLocked error: $e');
+      return false;
+    }
+  }
+
+  // ✅ التوكن مطلوب على كل الـ requests (القفل والإخفاء معتمدين عليه)
+  Future<Map<String, String>> _getHeaders() async {
+    final prefs = await SharedPreferences.getInstance();
     return {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
-      // يمكن إضافة رأسيات إضافية مثل التوثيق
-      // 'Authorization': 'Bearer $token',
+      'Authorization': 'Bearer ${prefs.getString('token') ?? ''}',
     };
   }
 }

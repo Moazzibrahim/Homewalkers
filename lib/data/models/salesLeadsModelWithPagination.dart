@@ -400,6 +400,8 @@ class LeadPagination {
   Project? project;
   Sales? sales;
   bool? assign;
+  bool?
+  locked; // ✅ true = الليد متسند لليوزر ولسه ماستلمهوش (مش بيرجع في الليد العادي)
   bool? ignoredublicate;
   Chanel? chanel;
   Communicationway? communicationway;
@@ -464,6 +466,7 @@ class LeadPagination {
     this.project,
     this.sales,
     this.assign,
+    this.locked,
     this.ignoredublicate,
     this.chanel,
     this.communicationway,
@@ -529,6 +532,7 @@ class LeadPagination {
     project: json["project"] == null ? null : Project.fromJson(json["project"]),
     sales: json["sales"] == null ? null : Sales.fromJson(json["sales"]),
     assign: json["assign"],
+    locked: json["locked"],
     ignoredublicate: json["ignoredublicate"],
     chanel: json["chanel"] == null ? null : Chanel.fromJson(json["chanel"]),
     communicationway:
@@ -613,6 +617,7 @@ class LeadPagination {
     "project": project?.toJson(),
     "sales": sales?.toJson(),
     "assign": assign,
+    "locked": locked,
     "ignoredublicate": ignoredublicate,
     "chanel": chanel?.toJson(),
     "communicationway": communicationway?.toJson(),

@@ -11,18 +11,21 @@ import 'package:homewalkers_app/data/data_sources/communication_way_api_service.
 import 'package:homewalkers_app/data/data_sources/get_all_lead_comments.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_sales_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/get_channels_api_service.dart';
+import 'package:homewalkers_app/data/data_sources/leads_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/marketer/edit_lead_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/projects_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
 import 'package:homewalkers_app/data/models/leads_model.dart';
 import 'package:homewalkers_app/data/models/manager_new/manager_leads_pagiantion_model.dart';
 import 'package:homewalkers_app/presentation/screens/lead_chat_button.dart';
+import 'package:homewalkers_app/presentation/screens/lead_lock_widget.dart';
 import 'package:homewalkers_app/presentation/screens/manager/leads_details_screen_manager.dart';
 import 'package:homewalkers_app/presentation/screens/manager/manager_dashboard_data_screen.dart';
 import 'package:homewalkers_app/presentation/screens/manager/tabs_screen_manager.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_leads_screen.dart';
 import 'package:homewalkers_app/presentation/viewModels/Manager/cubit/get_manager_leads_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/Marketer/leads/cubit/edit_lead/edit_lead_cubit.dart';
+import 'package:homewalkers_app/presentation/viewModels/Marketer/leads/cubit/edit_lead/lead_reeive_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/campaigns/get/cubit/get_campaigns_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/channels/channels_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/communication_ways/cubit/get_communication_ways_cubit.dart';
@@ -89,6 +92,162 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
   bool _isFetchingMore = false;
   late final LeadChatResolver _chatResolver;
 
+  int _receiveToken = 0; // بيتغير عشان عداد الاستلام يتحدث
+
+  bool _isMine(String? salesId, String? userName) =>
+      (managerid != null && salesId == managerid) ||
+      (managername != null && userName == managername);
+
+  bool _isLocked(LeadManager lead) =>
+      isMaskedPhone(lead.phone) ||
+      (lead.assign == true &&
+          _isMine(lead.sales?.id, lead.sales?.userlog?.name));
+
+  bool _isLockedJson(dynamic l) =>
+      l['locked'] == true ||
+      '${l['phone']}'.contains('•') ||
+      (l['assign'] == true &&
+          _isMine(l['sales']?['_id'], l['sales']?['userlog']?['name']));
+
+  bool get _selectionHasLocked => context
+      .read<GetManagerLeadsCubit>()
+      .allLeads
+      .any((l) => _selectedLeads.contains(l.id) && _isLocked(l));
+
+  void _clearSelection() {
+    setState(() {
+      _showCheckboxes = false;
+      _selectedLeads.clear();
+      _selectedSalesIds.clear();
+      _selectedLeadStagesIds.clear();
+    });
+  }
+
+  final _receiveCubit = LeadReceiveCubit(LeadReceiveApiService());
+  List<String> _lockedIds = [];
+  int _lockedRequest = 0;
+
+  Future<void> _loadLockedIds() async {
+    final request = ++_lockedRequest;
+    bool stale() => !mounted || request != _lockedRequest;
+    setState(() => _lockedIds = []);
+
+    await _receiveCubit.loadPendingCount();
+    final pending = _receiveCubit.state.pending;
+    final uri = GetLeadsService.lastManagerUri; // التيم ليدر: lastTeamLeaderUri
+    if (stale() || uri == null) return;
+
+    try {
+      final ids = await GetLeadsService().fetchLockedIdsFrom(
+        uri,
+        max: pending > 0 ? pending : 5000,
+        isLocked: _isLockedJson,
+      );
+      if (!stale()) setState(() => _lockedIds = ids);
+    } catch (e) {
+      log("locked ids: $e");
+    }
+  }
+
+  Future<void> _bulkReceive(List<String> ids) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder:
+          (d) => AlertDialog(
+            title: const Text("Confirmation"),
+            content: Text("Receive ${ids.length} leads?"),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(d, false),
+                child: const Text("Cancel"),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(d, true),
+                child: const Text("Receive"),
+              ),
+            ],
+          ),
+    );
+    if (ok != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await _receiveCubit.receiveSelected(
+        ids.take(5000).toList(),
+      );
+      messenger.showSnackBar(
+        SnackBar(content: Text("Received ${result.received}")),
+      );
+      if (!mounted) return;
+      _clearSelection();
+      await _refreshLeads();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Widget _buildReceiveBar(List<String> selected) {
+    final loadedLocked =
+        context
+            .read<GetManagerLeadsCubit>()
+            .allLeads
+            .where(_isLocked)
+            .map((l) => l.id)
+            .whereType<String>();
+
+    final ids =
+        selected.isNotEmpty
+            ? selected
+            : <String>{..._lockedIds, ...loadedLocked}.toList();
+    if (ids.isEmpty) return const SizedBox.shrink();
+
+    return BlocBuilder<LeadReceiveCubit, LeadReceiveState>(
+      bloc: _receiveCubit,
+      builder:
+          (context, state) => Padding(
+            padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 5.h),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Constants.maincolor,
+                ),
+                onPressed: state.isReceiving ? null : () => _bulkReceive(ids),
+                icon: const Icon(Icons.download, color: Colors.white),
+                label: Text(
+                  "${selected.isNotEmpty ? 'Receive selected' : 'Receive all'} (${ids.length})",
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+    );
+  }
+
+  /// إعادة تحميل بنفس الإعدادات والبحث
+  Future<void> _refreshLeads() async {
+    _chatResolver.reset();
+    setState(() => _receiveToken++);
+    await context.read<GetManagerLeadsCubit>().getManagerLeadsPagination(
+      search:
+          searchController.text.trim().isEmpty
+              ? null
+              : searchController.text.trim(),
+      data: widget.data ?? false,
+      stageIds: [widget.stageName ?? ''],
+      ignoreDuplicate: widget.showDuplicatesOnly,
+      salesIds:
+          widget.salesIds ??
+          (widget.salesId != null ? [widget.salesId!] : null),
+    );
+    if (mounted) await _loadLockedIds();
+  }
+
+  Future<void> _receiveOne(LeadManager lead) async {
+    final received = await confirmReceiveLead(context, lead.id!);
+    if (received && mounted) await _refreshLeads();
+  }
+
   @override
   void initState() {
     _chatResolver = LeadChatResolver(); // 👈
@@ -117,6 +276,7 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _receiveCubit.close();
     _chatResolver.dispose(); // 👈
     super.dispose();
   }
@@ -312,6 +472,11 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
           });
           return;
         }
+        // ✅ الليد المقفول: استلام فقط
+        if (_isLocked(lead)) {
+          await _receiveOne(lead);
+          return;
+        }
         await Navigator.push(
           context,
           MaterialPageRoute(
@@ -367,12 +532,7 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                 ),
           ),
         );
-        context.read<GetManagerLeadsCubit>().getManagerLeadsPagination(
-          data: widget.data ?? false,
-          stageIds: [widget.stageName ?? ''],
-          ignoreDuplicate: widget.showDuplicatesOnly,
-          salesIds: widget.salesIds,
-        );
+        if (mounted) await _refreshLeads();
       },
       // borderRadius: BorderRadius.circular(22.r),
       child: Container(
@@ -530,16 +690,30 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                       SizedBox(height: 12.h),
 
                       // ── LEAD NAME ──
-                      Text(
-                        lead.name ?? "No Name",
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 22.sp,
-                          fontWeight: FontWeight.w800,
-                          color:
-                              isDark ? Colors.white : const Color(0xff111827),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              lead.name ?? "No Name",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 22.sp,
+                                fontWeight: FontWeight.w800,
+                                color:
+                                    isDark
+                                        ? Colors.white
+                                        : const Color(0xff111827),
+                              ),
+                            ),
+                          ),
+                          if (_isLocked(lead))
+                            Icon(
+                              Icons.lock_outline,
+                              color: Colors.grey,
+                              size: 22.sp,
+                            ),
+                        ],
                       ),
 
                       SizedBox(height: 4.h),
@@ -627,58 +801,14 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                       Divider(color: Colors.grey.shade300, thickness: 1),
                       SizedBox(height: 5.h),
 
-                      // ── PHONE + ACTION BUTTONS ──
-                      Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: () {
-                                final phone = lead.phone ?? '';
-                                String formatted;
-                                if (phone.startsWith('+')) {
-                                  // إذا كان الرقم يبدأ بـ + بالفعل، استخدمه كما هو
-                                  formatted = phone;
-                                } else if (phone.startsWith('0')) {
-                                  // إذا كان يبدأ بـ 0، استخدمه كما هو
-                                  formatted = phone;
-                                } else {
-                                  // إذا لم يبدأ بـ 0 أو +، أضف +
-                                  formatted = '+$phone';
-                                }
-                                makePhoneCall(formatted);
-                              },
-                              child: ValueListenableBuilder<int>(
-                                valueListenable: _chatResolver.version,
-                                builder: (_, __, ___) {
-                                  final hasChat =
-                                      _chatResolver.conversationFor(
-                                        lead.id ?? '',
-                                      ) !=
-                                      null;
-                                  return FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: AlignmentDirectional.centerStart,
-                                    child: Text(
-                                      lead.phone ?? 'N/A',
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        fontSize: (hasChat ? 12 : 16).sp,
-                                        fontWeight: FontWeight.w700,
-                                        color:
-                                            isDark
-                                                ? Colors.white
-                                                : const Color(0xff111827),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                          Row(
-                            children: [
-                              // 📞 Phone button
-                              InkWell(
+                      // ── PHONE + ACTION BUTTONS (مخفية للمقفول) ──
+                      if (_isLocked(lead))
+                        LockedLeadHint(onReceive: () => _receiveOne(lead))
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
                                 onTap: () {
                                   final phone = lead.phone ?? '';
                                   String formatted;
@@ -694,235 +824,295 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                                   }
                                   makePhoneCall(formatted);
                                 },
-                                borderRadius: BorderRadius.circular(40.r),
-                                child: Container(
-                                  width: 44.w,
-                                  height: 44.w,
-                                  decoration: BoxDecoration(
-                                    color: Colors.grey.shade200,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    Icons.phone_in_talk_outlined,
-                                    color: Constants.maincolor,
-                                    size: 20.sp,
-                                  ),
-                                ),
-                              ),
-                              SizedBox(width: 10.w),
-                              // 💬 WhatsApp button
-                              InkWell(
-                                onTap: () async {
-                                  final rawPhone =
-                                      (lead.phone?.isNotEmpty == true
-                                              ? lead.phone
-                                              : lead.whatsappnumber)
-                                          ?.replaceAll(RegExp(r'\D'), '') ??
-                                      '';
-                                  final formatted =
-                                      rawPhone.startsWith('0')
-                                          ? rawPhone
-                                          : '+$rawPhone';
-                                  final url = "https://wa.me/$formatted";
-                                  try {
-                                    await launchUrl(
-                                      Uri.parse(url),
-                                      mode: LaunchMode.externalApplication,
-                                    );
-                                  } catch (e) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          "Could not open WhatsApp.",
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: _chatResolver.version,
+                                  builder: (_, __, ___) {
+                                    final hasChat =
+                                        _chatResolver.conversationFor(
+                                          lead.id ?? '',
+                                        ) !=
+                                        null;
+                                    return FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: Text(
+                                        lead.phone ?? 'N/A',
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: (hasChat ? 12 : 16).sp,
+                                          fontWeight: FontWeight.w700,
+                                          color:
+                                              isDark
+                                                  ? Colors.white
+                                                  : const Color(0xff111827),
                                         ),
                                       ),
                                     );
-                                  }
-                                },
-                                borderRadius: BorderRadius.circular(40.r),
-                                child: Container(
-                                  width: 44.w,
-                                  height: 44.w,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xffDCFCE7),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Center(
-                                    child: FaIcon(
-                                      FontAwesomeIcons.whatsapp,
-                                      color: Colors.green,
-                                      size: 22.sp,
+                                  },
+                                ),
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                // 📞 Phone button
+                                InkWell(
+                                  onTap: () {
+                                    final phone = lead.phone ?? '';
+                                    String formatted;
+                                    if (phone.startsWith('+')) {
+                                      // إذا كان الرقم يبدأ بـ + بالفعل، استخدمه كما هو
+                                      formatted = phone;
+                                    } else if (phone.startsWith('0')) {
+                                      // إذا كان يبدأ بـ 0، استخدمه كما هو
+                                      formatted = phone;
+                                    } else {
+                                      // إذا لم يبدأ بـ 0 أو +، أضف +
+                                      formatted = '+$phone';
+                                    }
+                                    makePhoneCall(formatted);
+                                  },
+                                  borderRadius: BorderRadius.circular(40.r),
+                                  child: Container(
+                                    width: 44.w,
+                                    height: 44.w,
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey.shade200,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      Icons.phone_in_talk_outlined,
+                                      color: Constants.maincolor,
+                                      size: 20.sp,
                                     ),
                                   ),
                                 ),
-                              ),
-                              SizedBox(width: 10.w),
-
-                              // 💬 COMMENT ICON ✅
-                              InkWell(
-                                onTap: () {
-                                  showDialog(
-                                    context: context,
-                                    builder:
-                                        (_) => Dialog(
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              12.r,
-                                            ),
-                                          ),
-                                          child: BlocProvider(
-                                            create:
-                                                (_) => LeadCommentsCubit(
-                                                  GetAllLeadCommentsApiService(),
-                                                )..fetchLeadComments(lead.id!),
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(
-                                                16.0,
-                                              ),
-                                              child: BlocBuilder<
-                                                LeadCommentsCubit,
-                                                LeadCommentsState
-                                              >(
-                                                builder: (
-                                                  context,
-                                                  commentState,
-                                                ) {
-                                                  if (commentState
-                                                      is LeadCommentsLoading) {
-                                                    return const CommentShimmer();
-                                                  } else if (commentState
-                                                      is LeadCommentsError) {
-                                                    return SizedBox(
-                                                      height: 100,
-                                                      child: Center(
-                                                        child: Text(
-                                                          "No comments available.",
-                                                        ),
-                                                      ),
-                                                    );
-                                                  } else if (commentState
-                                                      is LeadCommentsLoaded) {
-                                                    final commentsData =
-                                                        commentState
-                                                            .leadComments
-                                                            .data;
-                                                    if (commentsData == null ||
-                                                        commentsData.isEmpty) {
-                                                      return const Text(
-                                                        'No comments available.',
-                                                      );
-                                                    }
-                                                    final commentsList =
-                                                        commentsData
-                                                            .first
-                                                            .comments ??
-                                                        [];
-                                                    final validComments =
-                                                        commentsList
-                                                            .where(
-                                                              (c) =>
-                                                                  (c
-                                                                          .firstcomment
-                                                                          ?.text
-                                                                          ?.isNotEmpty ??
-                                                                      false) ||
-                                                                  (c
-                                                                          .secondcomment
-                                                                          ?.text
-                                                                          ?.isNotEmpty ??
-                                                                      false),
-                                                            )
-                                                            .toList();
-                                                    final firstEntry =
-                                                        validComments.isNotEmpty
-                                                            ? validComments
-                                                                .first
-                                                            : null;
-                                                    return Column(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        const Text(
-                                                          "Last Comment",
-                                                          style: TextStyle(
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 5,
-                                                        ),
-                                                        Text(
-                                                          firstEntry
-                                                                  ?.firstcomment
-                                                                  ?.text ??
-                                                              'No comments available.',
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 10,
-                                                        ),
-                                                        const Text(
-                                                          "Action (Plan)",
-                                                          style: TextStyle(
-                                                            color:
-                                                                Constants
-                                                                    .maincolor,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 5,
-                                                        ),
-                                                        Text(
-                                                          firstEntry
-                                                                  ?.secondcomment
-                                                                  ?.text ??
-                                                              'No action available.',
-                                                        ),
-                                                      ],
-                                                    );
-                                                  }
-                                                  return const SizedBox(
-                                                    height: 100,
-                                                    child: Text("No comments"),
-                                                  );
-                                                },
-                                              ),
-                                            ),
+                                SizedBox(width: 10.w),
+                                // 💬 WhatsApp button
+                                InkWell(
+                                  onTap: () async {
+                                    final rawPhone =
+                                        (lead.phone?.isNotEmpty == true
+                                                ? lead.phone
+                                                : lead.whatsappnumber)
+                                            ?.replaceAll(RegExp(r'\D'), '') ??
+                                        '';
+                                    final formatted =
+                                        rawPhone.startsWith('0')
+                                            ? rawPhone
+                                            : '+$rawPhone';
+                                    final url = "https://wa.me/$formatted";
+                                    try {
+                                      await launchUrl(
+                                        Uri.parse(url),
+                                        mode: LaunchMode.externalApplication,
+                                      );
+                                    } catch (e) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            "Could not open WhatsApp.",
                                           ),
                                         ),
-                                  );
-                                },
-                                borderRadius: BorderRadius.circular(40.r),
-                                child: Container(
-                                  width: 44.w,
-                                  height: 44.w,
-                                  decoration: BoxDecoration(
-                                    color: Constants.maincolor.withOpacity(0.1),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    Icons.comment_outlined,
-                                    color: Constants.maincolor,
-                                    size: 20.sp,
+                                      );
+                                    }
+                                  },
+                                  borderRadius: BorderRadius.circular(40.r),
+                                  child: Container(
+                                    width: 44.w,
+                                    height: 44.w,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xffDCFCE7),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Center(
+                                      child: FaIcon(
+                                        FontAwesomeIcons.whatsapp,
+                                        color: Colors.green,
+                                        size: 22.sp,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              LeadChatButton(
-                                resolver: _chatResolver,
-                                leadId: lead.id ?? '',
-                                size: 44.w,
-                                iconSize: 20.sp,
-                                leftGap: 10.w,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                                SizedBox(width: 10.w),
+
+                                // 💬 COMMENT ICON ✅
+                                InkWell(
+                                  onTap: () {
+                                    showDialog(
+                                      context: context,
+                                      builder:
+                                          (_) => Dialog(
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12.r),
+                                            ),
+                                            child: BlocProvider(
+                                              create:
+                                                  (_) => LeadCommentsCubit(
+                                                    GetAllLeadCommentsApiService(),
+                                                  )..fetchLeadComments(
+                                                    lead.id!,
+                                                  ),
+                                              child: Padding(
+                                                padding: const EdgeInsets.all(
+                                                  16.0,
+                                                ),
+                                                child: BlocBuilder<
+                                                  LeadCommentsCubit,
+                                                  LeadCommentsState
+                                                >(
+                                                  builder: (
+                                                    context,
+                                                    commentState,
+                                                  ) {
+                                                    if (commentState
+                                                        is LeadCommentsLoading) {
+                                                      return const CommentShimmer();
+                                                    } else if (commentState
+                                                        is LeadCommentsError) {
+                                                      return SizedBox(
+                                                        height: 100,
+                                                        child: Center(
+                                                          child: Text(
+                                                            "No comments available.",
+                                                          ),
+                                                        ),
+                                                      );
+                                                    } else if (commentState
+                                                        is LeadCommentsLoaded) {
+                                                      final commentsData =
+                                                          commentState
+                                                              .leadComments
+                                                              .data;
+                                                      if (commentsData ==
+                                                              null ||
+                                                          commentsData
+                                                              .isEmpty) {
+                                                        return const Text(
+                                                          'No comments available.',
+                                                        );
+                                                      }
+                                                      final commentsList =
+                                                          commentsData
+                                                              .first
+                                                              .comments ??
+                                                          [];
+                                                      final validComments =
+                                                          commentsList
+                                                              .where(
+                                                                (c) =>
+                                                                    (c
+                                                                            .firstcomment
+                                                                            ?.text
+                                                                            ?.isNotEmpty ??
+                                                                        false) ||
+                                                                    (c
+                                                                            .secondcomment
+                                                                            ?.text
+                                                                            ?.isNotEmpty ??
+                                                                        false),
+                                                              )
+                                                              .toList();
+                                                      final firstEntry =
+                                                          validComments
+                                                                  .isNotEmpty
+                                                              ? validComments
+                                                                  .first
+                                                              : null;
+                                                      return Column(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          const Text(
+                                                            "Last Comment",
+                                                            style: TextStyle(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 5,
+                                                          ),
+                                                          Text(
+                                                            firstEntry
+                                                                    ?.firstcomment
+                                                                    ?.text ??
+                                                                'No comments available.',
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 10,
+                                                          ),
+                                                          const Text(
+                                                            "Action (Plan)",
+                                                            style: TextStyle(
+                                                              color:
+                                                                  Constants
+                                                                      .maincolor,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                            height: 5,
+                                                          ),
+                                                          Text(
+                                                            firstEntry
+                                                                    ?.secondcomment
+                                                                    ?.text ??
+                                                                'No action available.',
+                                                          ),
+                                                        ],
+                                                      );
+                                                    }
+                                                    return const SizedBox(
+                                                      height: 100,
+                                                      child: Text(
+                                                        "No comments",
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                    );
+                                  },
+                                  borderRadius: BorderRadius.circular(40.r),
+                                  child: Container(
+                                    width: 44.w,
+                                    height: 44.w,
+                                    decoration: BoxDecoration(
+                                      color: Constants.maincolor.withOpacity(
+                                        0.1,
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      Icons.comment_outlined,
+                                      color: Constants.maincolor,
+                                      size: 20.sp,
+                                    ),
+                                  ),
+                                ),
+                                LeadChatButton(
+                                  resolver: _chatResolver,
+                                  leadId: lead.id ?? '',
+                                  size: 44.w,
+                                  iconSize: 20.sp,
+                                  leftGap: 10.w,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),
@@ -1039,6 +1229,10 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                             content: Text("Please select at least one lead"),
                           ),
                         );
+                        return;
+                      }
+                      if (_selectionHasLocked) {
+                        showLockedSelectionMessage(context);
                         return;
                       }
                       final result = await showDialog(
@@ -1164,7 +1358,7 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                   // =========================
                   InkWell(
                     onTap:
-                        _selectedLeads.length == 1
+                        _selectedLeads.length == 1 && !_selectionHasLocked
                             ? () async {
                               // ✅ الطريقة الصحيحة لجلب الـ lead المختار
                               final leadsList =
@@ -1299,7 +1493,10 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                             }
                             : null,
                     child: Opacity(
-                      opacity: _selectedLeads.length == 1 ? 1.0 : 0.5,
+                      opacity:
+                          _selectedLeads.length == 1 && !_selectionHasLocked
+                              ? 1.0
+                              : 0.5,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -1561,6 +1758,25 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                   ),
                   child: SafeArea(child: buildAssignButtons()),
                 ),
+              // ✅ 1.4: Receive all / Receive selected
+              BlocListener<GetManagerLeadsCubit, GetManagerLeadsState>(
+                key: const ValueKey('receiveBar'),
+                listenWhen:
+                    (p, c) =>
+                        c is GetManagerCrmLeadsSuccess &&
+                        p is! GetManagerCrmLeadsSuccess,
+                listener: (_, __) => _loadLockedIds(),
+                child: _buildReceiveBar(
+                  context
+                      .read<GetManagerLeadsCubit>()
+                      .allLeads
+                      .where(
+                        (l) => _selectedLeads.contains(l.id) && _isLocked(l),
+                      )
+                      .map((l) => l.id!)
+                      .toList(),
+                ),
+              ),
               Expanded(
                 child: Builder(
                   builder: (_) {
@@ -1581,20 +1797,7 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                         );
                       });
                       return RefreshIndicator(
-                        onRefresh: () async {
-                          _chatResolver.reset();
-                          final cubit = context.read<GetManagerLeadsCubit>();
-                          await cubit.getManagerLeadsPagination(
-                            data: widget.data ?? false,
-                            stageIds: [widget.stageName ?? ''],
-                            ignoreDuplicate: widget.showDuplicatesOnly,
-                            salesIds:
-                                widget.salesIds ??
-                                (widget.salesId != null
-                                    ? [widget.salesId!]
-                                    : null),
-                          );
-                        },
+                        onRefresh: _refreshLeads,
                         child: ListView.builder(
                           controller: _scrollController,
                           physics: const AlwaysScrollableScrollPhysics(),

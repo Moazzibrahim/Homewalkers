@@ -490,4 +490,57 @@ class GetLeadsCubit extends Cubit<GetLeadsState> {
     _hasFilteredStage = true; // تعليم أن الفلترة حصلت
     filterLeadsByStageName(stageName); // استدعاء الفلترة العادية
   }
+
+  Future<List<String>> fetchLockedIds({
+    String? search,
+    String? developerId,
+    String? projectId,
+    String? channelId,
+    String? stageId,
+    DateTime? stageDateFrom,
+    DateTime? stageDateTo,
+    DateTime? creationDateFrom,
+    DateTime? creationDateTo,
+    bool? data,
+    bool? transferefromdata,
+    required int maxLocked,
+  }) async {
+    final ids = <String>{};
+    int page = 1;
+    int fetched = 0;
+
+    while (true) {
+      final result = await apiService.fetchSalesLeadsWithPagination(
+        page: page,
+        limit: 200,
+        search: search,
+        developerId: developerId,
+        projectId: projectId,
+        channelId: channelId,
+        stageId: stageId,
+        stageDateFrom: stageDateFrom,
+        stageDateTo: stageDateTo,
+        creationDateFrom: creationDateFrom,
+        creationDateTo: creationDateTo,
+        data: data,
+        transferefromdata: transferefromdata,
+      );
+      if (result == null) throw Exception("Failed to load locked leads");
+
+      final leads = result.data ?? [];
+      ids.addAll(
+        leads
+            .where((l) => l.locked == true || l.assign == true)
+            .map((l) => l.id)
+            .whereType<String>(),
+      );
+      fetched += leads.length;
+
+      final total = result.pagination?.totalItems?.toInt() ?? 0;
+      // لو لقينا كل المقفول مفيش داعي نكمل
+      if (leads.isEmpty || fetched >= total || ids.length >= maxLocked) break;
+      page++;
+    }
+    return ids.toList();
+  }
 }

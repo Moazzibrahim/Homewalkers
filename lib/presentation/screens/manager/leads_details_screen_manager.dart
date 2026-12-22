@@ -7,6 +7,7 @@ import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_lead_comments.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_sales_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
+import 'package:homewalkers_app/presentation/screens/lead_lock_widget.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_comments_screen.dart';
 import 'package:homewalkers_app/presentation/screens/lead_insights_widget.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/add_comment/add_comment_cubit.dart';
@@ -270,6 +271,15 @@ class _LeadsDetailsManagerScreenState extends State<LeadsDetailsManagerScreen> {
   // ─────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    // ✅ 1.2: لو الليد مقفول تظهر شاشة Receive بدل التفاصيل
+    return LeadReceiveGate(
+      leadId: widget.leedId,
+      leadPhone: widget.leadPhone,
+      child: _buildDetails(context),
+    );
+  }
+
+  Widget _buildDetails(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor =
         isDark ? Constants.mainDarkmodecolor : Constants.maincolor;

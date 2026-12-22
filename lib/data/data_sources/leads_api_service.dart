@@ -17,6 +17,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 class GetLeadsService {
   String get _filterByEmailUrl =>
       "${Constants.baseUrl}/users/filter-by-email-advanced";
+  static Uri? lastManagerUri;
+  static Uri? lastTeamLeaderUri;
   Future<String?> _getToken() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('token');
@@ -326,6 +328,7 @@ class GetLeadsService {
         "${Constants.baseUrl}/users/teamleader-leads-withpagination",
       ).replace(queryParameters: queryParams);
       print("Request URL: $uri");
+      lastTeamLeaderUri = uri; // 👈
       final response = await HttpClient.get(
         uri,
         headers: {
@@ -825,6 +828,7 @@ class GetLeadsService {
       ).replace(queryParameters: queryParameters);
 
       print("📡 Fetching Manager Leads: $url");
+      lastManagerUri = url; // 👈
 
       final response = await HttpClient.get(
         url,
@@ -1219,5 +1223,37 @@ class GetLeadsService {
       log('❌ Error in getLeadsDataByMarketerInTrash: $e');
       rethrow;
     }
+  }
+
+  Future<List<String>> fetchLockedIdsFrom(
+    Uri base, {
+    required int max,
+    required bool Function(dynamic lead) isLocked,
+  }) async {
+    final headers = {'Authorization': 'Bearer ${await _getToken()}'};
+    final seen = <String>{};
+    final locked = <String>[];
+
+    for (var page = 1; locked.length < max; page++) {
+      final uri = base.replace(
+        queryParameters: {
+          ...base.queryParameters,
+          'page': '$page',
+          'limit': '200',
+        },
+      );
+      final response = await HttpClient.get(uri, headers: headers);
+      if (response.statusCode != 200) throw Exception(response.statusCode);
+
+      var added = false;
+      for (final lead in (json.decode(response.body)['data'] as List?) ?? []) {
+        final id = lead['_id']?.toString();
+        if (id == null || !seen.add(id)) continue;
+        added = true;
+        if (isLocked(lead)) locked.add(id);
+      }
+      if (!added) break;
+    }
+    return locked;
   }
 }
