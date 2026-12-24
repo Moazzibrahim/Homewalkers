@@ -5,6 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/core/constants/event_handler.dart';
 import 'package:homewalkers_app/data/data_sources/leads_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_model.dart';
 import 'package:homewalkers_app/data/models/marketer_dashboard_model.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/leads_marketier_screen.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/marketer_data_dashboard_screen.dart';
@@ -105,6 +107,10 @@ IconData _getStageIcon(String title) {
       return Icons.check;
     case 'delivered':
       return Icons.done_all;
+    case 'more deals':
+      return Icons.add_business_rounded;
+    case 'referrals':
+      return Icons.group_add_rounded;
     default:
       return Icons.timeline;
   }
@@ -210,12 +216,40 @@ class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
   bool _tablet = false;
   double _scale = 1.0;
   double _s(double v) => v * _scale; // بديل .w / .h / .sp / .r
+  LinkedStats? _linkedStats;
+
+  Future<void> _loadLinkedStats() async {
+    try {
+      final stats = await LinkedLeadsApiService().fetchStats();
+      if (mounted) setState(() => _linkedStats = stats);
+    } catch (e) {
+      print('linked stats error: $e');
+    }
+  }
+
+  void _openLinkedLeads(String filter) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder:
+            (_) => BlocProvider(
+              create: (_) => GetLeadsMarketerCubit(GetLeadsService()),
+              child: LeadsMarketierScreen(
+                linkedFilter: filter,
+                data: false,
+                transferefromdata: true,
+              ),
+            ),
+      ),
+    ).then((_) => _loadLinkedStats());
+  }
 
   void _onLeadCreated() {
     if (!mounted) return;
     print("lead created signal -> refreshing marketer dashboard");
     _marketerCubit.fetchMarketerDashboard();
     context.read<NotificationCubit>().fetchNotifications();
+    _loadLinkedStats();
   }
 
   @override
@@ -225,6 +259,7 @@ class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
     LeadEvents.leadCreated.addListener(_onLeadCreated);
 
     _loadUserName();
+    _loadLinkedStats();
 
     _marketerCubit = GetLeadsMarketerCubit(GetLeadsService())
       ..fetchMarketerDashboard();
@@ -249,6 +284,7 @@ class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
       print("App resumed — refreshing marketer dashboard...");
       _marketerCubit.fetchMarketerDashboard();
       context.read<NotificationCubit>().fetchNotifications();
+      _loadLinkedStats();
     }
   }
 
@@ -614,6 +650,7 @@ class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
         body: RefreshIndicator(
           onRefresh: () async {
             _marketerCubit.fetchMarketerDashboard();
+            _loadLinkedStats();
             await Future.delayed(const Duration(milliseconds: 500));
           },
           color: Constants.maincolor,
@@ -683,7 +720,18 @@ class _MarketerDashboardScreenState extends State<MarketerDashboardScreen>
                               );
                             },
                           ),
-
+                          _dashboardCard(
+                            'More deals',
+                            '${_linkedStats?.moreDeals ?? 0}',
+                            totalCount: totalLeads.toInt(),
+                            onTap: () => _openLinkedLeads('another_deal'),
+                          ),
+                          _dashboardCard(
+                            'Referrals',
+                            '${_linkedStats?.referral ?? 0}',
+                            totalCount: totalLeads.toInt(),
+                            onTap: () => _openLinkedLeads('referral'),
+                          ),
                           // Duplicates card (only if count > 0)
                           if (duplicatesCount > 0)
                             _dashboardCard(

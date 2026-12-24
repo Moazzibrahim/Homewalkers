@@ -760,8 +760,12 @@ class _StagesScreenState extends State<StagesTrashScreen>
           (_) => BlocProvider.value(
             value: context.read<AddInMenuCubit>(),
             child: AddStageTypeDialog(
-              onAdd: (name, comment) {
-                context.read<AddInMenuCubit>().addStagetype(name, comment);
+              onAdd: (name, comment, reasons) {
+                context.read<AddInMenuCubit>().addStagetype(
+                  name,
+                  comment,
+                  reasons,
+                );
               },
             ),
           ),

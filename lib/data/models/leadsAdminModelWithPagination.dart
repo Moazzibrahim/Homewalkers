@@ -166,6 +166,12 @@ class LeadDataWithPagination {
   Stage? stage;
   DateTime? last_stage_date_updated;
   LastComment? lastComment;
+  List<String> stagereasons;
+  // ✅ القسم 3: صفقات إضافية و referral
+  List<dynamic> moreDeals;
+  String? linkedTo;
+  String? linkedReason;
+  DateTime? linkedAt;
   // in the lead model
   final DateTime?
   lastResetCreationDate; // DateTime.tryParse(json['lastResetCreationDate']?.toString() ?? '')
@@ -233,6 +239,11 @@ class LeadDataWithPagination {
     this.lastComment,
     this.lastResetCreationDate,
     this.creationDateResets = const [],
+    this.stagereasons = const [],
+    this.moreDeals = const [],
+    this.linkedTo,
+    this.linkedReason,
+    this.linkedAt,
   });
 
   factory LeadDataWithPagination.fromJson(
@@ -307,6 +318,13 @@ class LeadDataWithPagination {
         json['lastComment'] != null
             ? LastComment.fromJson(json['lastComment'])
             : null,
+    stagereasons: // fromJson
+        (json['stagereasons'] as List?)?.whereType<String>().toList() ??
+        const [],
+    moreDeals: json['moreDeals'] as List<dynamic>? ?? const [],
+    linkedTo: json['linkedTo']?.toString(),
+    linkedReason: json['linkedReason']?.toString(),
+    linkedAt: parseServerDate(json['linkedAt']),
   );
 
   Map<String, dynamic> toJson() => {
@@ -355,6 +373,11 @@ class LeadDataWithPagination {
     'stage': stage?.toJson(),
     'last_stage_date_updated': last_stage_date_updated?.toIso8601String(),
     'lastComment': lastComment?.toJson(),
+    'stagereasons': stagereasons,
+    'moreDeals': moreDeals,
+    'linkedTo': linkedTo,
+    'linkedReason': linkedReason,
+    'linkedAt': linkedAt?.toIso8601String(),
   };
 }
 
@@ -696,13 +719,22 @@ class Stage {
 class StageType {
   String? id;
   String? name;
+  List<String> reasons;
 
-  StageType({this.id, this.name});
+  StageType({this.id, this.name, this.reasons = const []});
 
-  factory StageType.fromJson(Map<String, dynamic> json) =>
-      StageType(id: json['_id'] as String?, name: json['name'] as String?);
+  factory StageType.fromJson(Map<String, dynamic> json) => StageType(
+    id: json['_id'] as String?,
+    name: json['name'] as String?,
+    reasons:
+        (json['reasons'] as List?)?.whereType<String>().toList() ?? const [],
+  );
 
-  Map<String, dynamic> toJson() => {'_id': id, 'name': name};
+  Map<String, dynamic> toJson() => {
+    '_id': id,
+    'name': name,
+    'reasons': reasons,
+  };
 }
 
 class LastComment {

@@ -44,6 +44,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
   List<String> salesNames = [];
   List<String> teamLeaderNames = [];
   List<LeadData> leads = []; // Leave this for backward compatibility
+  String? linkedFilter; // another_deal | referral | true
 
   GetLeadsMarketerCubit(this._getLeadsService)
     : super(GetLeadsMarketerInitial());
@@ -103,6 +104,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
     bool? ignoreDuplicate,
     bool? data,
     bool? transferefromdata,
+    String? linked,
   }) async {
     // إذا كان refresh = true، نعيد تعيين الصفحة إلى 1 ونمسح البيانات القديمة
     if (refresh) {
@@ -136,6 +138,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
         'ignoreDuplicate': ignoreDuplicate,
         'data': data,
         'transferefromdata': transferefromdata,
+        'linked': linked,
       };
     }
 
@@ -190,6 +193,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
         ignoreDuplicate: ignoreDuplicate,
         data: data,
         transferefromdata: transferefromdata,
+        linked: linked ?? linkedFilter, // 👈
       );
 
       // تحديث معلومات الباجينيشن
@@ -308,6 +312,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
       ignoreDuplicate: _currentFilters['ignoreDuplicate'] as bool?,
       data: _currentFilters['data'] as bool?,
       transferefromdata: _currentFilters['transferefromdata'] as bool?,
+      linked: _currentFilters['linked'] as String?,
     );
   }
 
@@ -348,6 +353,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
       ignoreDuplicate: _currentFilters['ignoreDuplicate'] as bool?,
       data: _currentFilters['data'] as bool?,
       transferefromdata: _currentFilters['transferefromdata'] as bool?,
+      linked: _currentFilters['linked'] as String?,
     );
   }
 
@@ -377,6 +383,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
     bool? ignoreDuplicate,
     bool? data,
     bool? transferefromdata,
+    String? linked,
   }) async {
     log("🔍 Applying filters with pagination...");
     log("📋 Filters received - salesIds: $salesIds");
@@ -409,6 +416,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
       'ignoreDuplicate': ignoreDuplicate,
       'data': data,
       'transferefromdata': transferefromdata,
+      'linked': linked,
     };
 
     // إعادة تعيين الصفحة وتحميل البيانات الجديدة
@@ -437,6 +445,7 @@ class GetLeadsMarketerCubit extends Cubit<GetLeadsMarketerState> {
       ignoreDuplicate: ignoreDuplicate,
       data: data,
       transferefromdata: transferefromdata,
+      linked: linked,
     );
   }
 

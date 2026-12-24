@@ -464,9 +464,17 @@ class CustomChangeStageDialog {
                                     controller: commissionRatioController,
                                     validator: (value) {
                                       if (selectedStageName == "Done Deal") {
-                                        if (value == null ||
-                                            value.trim().isEmpty) {
+                                        final ratio = double.tryParse(
+                                          value?.trim() ?? '',
+                                        );
+                                        if (ratio == null) {
                                           return "Commission Ratio is required";
+                                        }
+                                        if (ratio <= 0) {
+                                          return "Commission Ratio must be greater than 0";
+                                        }
+                                        if (ratio > 100) {
+                                          return "Commission Ratio can't exceed 100"; // زي ملف الـ API
                                         }
                                       }
                                       return null;

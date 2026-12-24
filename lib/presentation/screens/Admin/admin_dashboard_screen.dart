@@ -1,4 +1,4 @@
-// ignore_for_file: file_names, camel_case_types, deprecated_member_use, use_build_context_synchronously, unused_field, avoid_print
+// ignore_for_file: file_names, camel_case_types, deprecated_member_use, use_build_context_synchronously, unused_field, avoid_print, unused_element
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -7,6 +7,8 @@ import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/core/constants/event_handler.dart';
 import 'package:homewalkers_app/data/data_sources/Admin_with_pagination/fetch_data_with_pagination.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_users_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_model.dart';
 import 'package:homewalkers_app/data/data_sources/meeting/get_meeting_comments.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
@@ -189,11 +191,45 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   double _scale = 1.0;
   double _s(double v) => v * _scale;
 
+  // ✅ القسم 3.6: أرقام كروت More deals و Referrals
+  LinkedStats? _linkedStats;
+
+  Future<void> _loadLinkedStats() async {
+    try {
+      final stats = await LinkedLeadsApiService().fetchStats();
+      if (mounted) setState(() => _linkedStats = stats);
+    } catch (e) {
+      print('linked stats error: $e'); // الكروت بتفضل بآخر أرقام
+    }
+  }
+
+  void _openLinkedLeads(String filter, int count) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder:
+            (_) => BlocProvider(
+              create:
+                  (_) =>
+                      AllLeadsCubitWithPagination(LeadsApiServiceWithQuery()),
+              child: AdminLeadsScreen(
+                linkedFilter: filter,
+                data: false,
+                transferefromdata: true,
+                leadsCount: count,
+                showNavBar: true,
+              ),
+            ),
+      ),
+    ).then((_) => _loadLinkedStats());
+  }
+
   void _onLeadCreated() {
     if (!mounted) return;
     print("lead created signal -> refreshing dashboard");
     context.read<GetAllUsersCubit>().fetchStagesStats();
     context.read<NotificationCubit>().fetchAllNotifications();
+    _loadLinkedStats();
   }
 
   @override
@@ -204,6 +240,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     context.read<GetAllUsersCubit>().fetchStagesStats();
     context.read<NotificationCubit>().fetchAllNotifications();
     _waUnread = WaUnreadCubit(WaChatApi())..init();
+    _loadLinkedStats();
 
     _loadUserName();
   }
@@ -232,6 +269,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       context.read<GetAllUsersCubit>().fetchStagesStats();
       context.read<NotificationCubit>().fetchAllNotifications();
       _waUnread.refresh();
+      _loadLinkedStats();
     }
   }
 
@@ -341,7 +379,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       case 'pending':
         selectedIcon = Icons.hourglass_empty_rounded;
         break;
-    case 'done deal':
+      case 'done deal':
         selectedIcon = Icons.celebration;
         break;
       case 'daily calls':
@@ -614,7 +652,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           ],
                         ),
                         child: FloatingActionButton(
-                          heroTag: 'wa_chats_fab',
+                          heroTag: null, // بدل 'wa_chats_fab'
                           backgroundColor: Colors.transparent,
                           elevation: 0,
                           onPressed: () {
@@ -862,6 +900,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       // ───────────────────────── Body ─────────────────────────
       body: RefreshIndicator(
         onRefresh: () async {
+          _loadLinkedStats();
           await context.read<GetAllUsersCubit>().fetchStagesStats();
         },
         color: Constants.maincolor,
@@ -934,6 +973,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                         showNavBar: true,
                                       ),
                                 ),
+                              ),
+                        ),
+                        // ✅ القسم 3: More deals و Referrals
+                        _dashboardCard(
+                          'More deals',
+                          '${_linkedStats?.moreDeals ?? 0}',
+                          Icons.add_business_rounded,
+                          totalCount: allUsers,
+                          onTap:
+                              () => _openLinkedLeads(
+                                'another_deal',
+                                _linkedStats?.moreDeals.toInt() ?? 0,
+                              ),
+                        ),
+                        _dashboardCard(
+                          'Referrals',
+                          '${_linkedStats?.referral ?? 0}',
+                          Icons.group_add_rounded,
+                          totalCount: allUsers,
+                          onTap:
+                              () => _openLinkedLeads(
+                                'referral',
+                                _linkedStats?.referral.toInt() ?? 0,
                               ),
                         ),
                         // Stage cards

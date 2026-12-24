@@ -83,10 +83,17 @@ class StageDatas {
 class StageType {
   final String? id;
   final String? name;
+  final List<String> reasons;
 
-  StageType({this.id, this.name});
+  StageType({this.id, this.name, this.reasons = const []});
 
   factory StageType.fromJson(Map<String, dynamic> json) {
-    return StageType(id: json['_id'] as String?, name: json['name'] as String?);
+    return StageType(
+      id: json['_id'] as String?,
+      name: json['name'] as String?,
+      reasons:
+          (json['reasons'] as List<dynamic>?)?.whereType<String>().toList() ??
+          const [],
+    );
   }
 }

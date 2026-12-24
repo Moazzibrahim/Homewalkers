@@ -26,6 +26,7 @@ class GetLeadsCubit extends Cubit<GetLeadsState> {
   bool hasMoreData = true;
   bool isFetchingMore = false;
   int totalLeadsCount = 0; // ✅ لتخزين العدد الإجمالي للـ Leads
+  String? linkedFilter; // another_deal | referral | true
 
   bool get isLoading => _isLoading;
   bool get cachedLeadsHasData =>
@@ -127,6 +128,7 @@ class GetLeadsCubit extends Cubit<GetLeadsState> {
     bool? data,
     bool? transferefromdata,
     bool resetPagination = false, // ✅ إضافة باراميتر لإعادة تعيين الصفحات
+    String? linked, // ✅ القسم 3.7: another_deal | referral | true
   }) async {
     // ✅ منع التحميل المتكرر
     if (isFetchingMore) {
@@ -175,6 +177,7 @@ class GetLeadsCubit extends Cubit<GetLeadsState> {
         creationDateTo: creationDateTo,
         data: data,
         transferefromdata: transferefromdata,
+        linked: linked ?? linkedFilter, // 👈
       );
 
       if (result != null && result.data != null) {
@@ -504,6 +507,7 @@ class GetLeadsCubit extends Cubit<GetLeadsState> {
     bool? data,
     bool? transferefromdata,
     required int maxLocked,
+    String? linked, // ✅ القسم 3.7: another_deal | referral | true
   }) async {
     final ids = <String>{};
     int page = 1;
@@ -524,6 +528,7 @@ class GetLeadsCubit extends Cubit<GetLeadsState> {
         creationDateTo: creationDateTo,
         data: data,
         transferefromdata: transferefromdata,
+        linked: linked ?? linkedFilter, // 👈
       );
       if (result == null) throw Exception("Failed to load locked leads");
 

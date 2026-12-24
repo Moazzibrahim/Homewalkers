@@ -23,6 +23,7 @@ class GetManagerLeadsCubit extends Cubit<GetManagerLeadsState> {
   bool _hasNextPage = true;
   bool _isFetching = false;
   int? totalLeadsCount; // ✅ ضيف السطر ده
+  String? linkedFilter; // another_deal | referral | trueh
   // ✅ حفظ آخر فلاتر متستخدمة عشان الـ pagination يفضل يحترمها
   bool? _lastData;
   String? _lastSearch;
@@ -43,6 +44,8 @@ class GetManagerLeadsCubit extends Cubit<GetManagerLeadsState> {
   DateTime? _lastLastCommentDateTo;
   bool? _lastIgnoreDuplicate;
   bool? _lastTransferefromdata;
+  String? _lastLinked;
+  int _requestId = 0; // آخر طلب هو بس اللي يكسب
 
   List<LeadManager> _allLeads = [];
   List<LeadManager> get allLeads => _allLeads;
@@ -116,22 +119,15 @@ class GetManagerLeadsCubit extends Cubit<GetManagerLeadsState> {
     DateTime? lastCommentDateTo,
     bool? ignoreDuplicate,
     bool? transferefromdata,
+    String? linked,
   }) async {
-    // ✅ منع التكرار أثناء الجلب
-    if (_isFetching) return;
+    // منع التكرار للـ load more بس، أي طلب جديد (page 1) لازم يشتغل
+    if (page > 1 && _isFetching) return;
 
-    // ✅ لو صفحة جديدة بنشغل الـ isFetchingMore
-    if (page > 1) {
-      _isFetchingMore = true;
-      // ✅ تحديث UI فوراً لإظهار علامة التحميل
-      if (_crmLeadsResponse != null) {
-        emit(GetManagerCrmLeadsSuccess(_crmLeadsResponse!));
-      }
-    }
-
+    final requestId = ++_requestId;
     _isFetching = true;
+    _isFetchingMore = page > 1;
 
-    // ✅ لو أول صفحة، ننظف البيانات ونظهر الـ Loading
     if (page == 1) {
       _lastData = data;
       _lastSearch = search;
@@ -152,13 +148,18 @@ class GetManagerLeadsCubit extends Cubit<GetManagerLeadsState> {
       _lastLastCommentDateTo = lastCommentDateTo;
       _lastIgnoreDuplicate = ignoreDuplicate;
       _lastTransferefromdata = transferefromdata;
+      _lastLinked = linked;
+
+      // امسح بواقي الشاشة اللي فاتت
+      _allLeads = [];
+      _crmLeadsResponse = null;
+      _currentPage = 1;
+      _hasNextPage = false;
+      totalLeadsCount = null;
       emit(GetManagerLeadsLoading());
-      _allLeads.clear();
     }
 
     try {
-      log("📊 Fetching Manager Leads | page=$page | data=$data");
-
       final response = await _getLeadsService.fetchManagerLeads(
         data: data,
         page: page,
@@ -181,39 +182,61 @@ class GetManagerLeadsCubit extends Cubit<GetManagerLeadsState> {
         lastCommentDateTo: lastCommentDateTo,
         ignoreDuplicate: ignoreDuplicate,
         transferefromdata: transferefromdata,
+        linked: linked ?? linkedFilter,
       );
+
+      if (requestId != _requestId) return; // رد قديم، تجاهله
 
       if (response.data == null) {
         emit(const GetManagerLeadsFailure("No leads data found"));
         return;
       }
 
-      final newLeads = response.data!.leads ?? [];
-
       _currentPage = response.data!.pagination?.currentPage?.toInt() ?? page;
       _hasNextPage = response.data!.pagination?.hasNextPage ?? false;
       totalLeadsCount = response.data!.pagination?.totalItems?.toInt();
-
-      _allLeads.addAll(newLeads);
+      _allLeads.addAll(response.data!.leads ?? []);
       _crmLeadsResponse = response;
-
-      log("✅ Total Loaded Leads: ${_allLeads.length}");
-
-      // ✅ نبعت الـ state مع تحديث الـ data
-      emit(GetManagerCrmLeadsSuccess(_crmLeadsResponse!));
+      emit(GetManagerCrmLeadsSuccess(response));
     } catch (e) {
       log("❌ Error in getManagerLeadsPagination: $e");
-      emit(const GetManagerLeadsFailure("Leads error"));
+      // فشل الـ load more مش بيمسح الليستة
+      if (requestId == _requestId && page == 1) {
+        emit(const GetManagerLeadsFailure("Leads error"));
+      }
     } finally {
-      // ✅ في النهاية نوقف الجلب
-      _isFetching = false;
-      _isFetchingMore = false;
-
-      // ✅ تحديث UI مرة أخيرة لإخفاء علامة التحميل
-      if (_crmLeadsResponse != null) {
-        emit(GetManagerCrmLeadsSuccess(_crmLeadsResponse!));
+      if (requestId == _requestId) {
+        _isFetching = false;
+        _isFetchingMore = false;
       }
     }
+  }
+
+  Future<void> reload({String? search}) => getManagerLeadsPagination(
+    data: _lastData,
+    search: search ?? _lastSearch,
+    salesIds: _lastSalesIds,
+    developerIds: _lastDeveloperIds,
+    projectIds: _lastProjectIds,
+    channelIds: _lastChannelIds,
+    campaignIds: _lastCampaignIds,
+    communicationWayIds: _lastCommunicationWayIds,
+    stageIds: _lastStageIds,
+    stageDateFrom: _lastStageDateFrom,
+    stageDateTo: _lastStageDateTo,
+    creationDateFrom: _lastCreationDateFrom,
+    creationDateTo: _lastCreationDateTo,
+    lastStageUpdateFrom: _lastLastStageUpdateFrom,
+    lastStageUpdateTo: _lastLastStageUpdateTo,
+    lastCommentDateFrom: _lastLastCommentDateFrom,
+    lastCommentDateTo: _lastLastCommentDateTo,
+    ignoreDuplicate: _lastIgnoreDuplicate,
+    transferefromdata: _lastTransferefromdata,
+    linked: _lastLinked,
+  );
+  void setLinkedFilter(String? value) {
+    linkedFilter = value;
+    _lastLinked = null; // عشان الاختيار الجديد هو اللي يمشي
   }
 
   // ✅ دالة تحميل المزيد
@@ -243,6 +266,7 @@ class GetManagerLeadsCubit extends Cubit<GetManagerLeadsState> {
       lastCommentDateTo: _lastLastCommentDateTo,
       ignoreDuplicate: _lastIgnoreDuplicate,
       transferefromdata: _lastTransferefromdata,
+      linked: _lastLinked,
     );
   }
 

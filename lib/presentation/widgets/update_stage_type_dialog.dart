@@ -4,14 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 //import 'package:google_fonts/google_fonts.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
+import 'package:homewalkers_app/presentation/screens/Admin/stage_reason_editor.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/stages/stages_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/stage_types/cubit/get_stage_types_cubit.dart';
 
 class UpdateStageTypeDialog extends StatefulWidget {
-  final void Function(String name, String comment)? onAdd;
+  final void Function(String name, String comment, List<String> reasons)? onAdd;
   final String? title;
   final String? initialName;
   final String? initialComment;
+  final List<String> initialReasons;
 
   const UpdateStageTypeDialog({
     super.key,
@@ -19,6 +21,7 @@ class UpdateStageTypeDialog extends StatefulWidget {
     this.title,
     this.initialName,
     this.initialComment,
+    required this.initialReasons,
   });
 
   @override
@@ -28,6 +31,7 @@ class UpdateStageTypeDialog extends StatefulWidget {
 class _UpdateStageTypeDialogState extends State<UpdateStageTypeDialog> {
   late final TextEditingController _controller;
   late final TextEditingController _codeController;
+  late List<String> _reasons;
 
   @override
   void initState() {
@@ -36,6 +40,7 @@ class _UpdateStageTypeDialogState extends State<UpdateStageTypeDialog> {
     _codeController = TextEditingController(text: widget.initialComment ?? '');
     context.read<StagesCubit>().fetchStages();
     context.read<GetStageTypesCubit>().fetchStageTypes();
+    _reasons = List.of(widget.initialReasons);
   }
 
   @override
@@ -124,6 +129,11 @@ class _UpdateStageTypeDialogState extends State<UpdateStageTypeDialog> {
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+              StageReasonsEditor(
+                reasons: _reasons,
+                onChanged: (v) => setState(() => _reasons = v),
+              ),
               const SizedBox(height: 24),
               // Action Buttons
               Row(
@@ -154,6 +164,7 @@ class _UpdateStageTypeDialogState extends State<UpdateStageTypeDialog> {
                             _controller.text.trim(),
                             _codeController.text
                                 .trim(), // ✅ comment not required
+                            _reasons,
                           );
                           Navigator.of(context).pop();
                         }

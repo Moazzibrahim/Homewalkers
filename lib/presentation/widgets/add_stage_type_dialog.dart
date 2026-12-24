@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 //import 'package:google_fonts/google_fonts.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
+import 'package:homewalkers_app/presentation/screens/Admin/stage_reason_editor.dart';
 
 class AddStageTypeDialog extends StatefulWidget {
-  final void Function(String name, String comment)? onAdd;
+  final void Function(String name, String comment, List<String> reasons)? onAdd;
   final String? title;
   const AddStageTypeDialog({super.key, this.onAdd, this.title});
 
@@ -14,6 +15,7 @@ class AddStageTypeDialog extends StatefulWidget {
 class _AddProjectDialogState extends State<AddStageTypeDialog> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _commentController = TextEditingController();
+  List<String> _reasons = [];
 
   @override
   void initState() {
@@ -175,6 +177,12 @@ class _AddProjectDialogState extends State<AddStageTypeDialog> {
                       minLines: 1,
                       decoration: _inputDecoration("Comment"),
                     ),
+
+                    const SizedBox(height: 14),
+                    StageReasonsEditor(
+                      reasons: _reasons,
+                      onChanged: (v) => setState(() => _reasons = v),
+                    ),
                     const SizedBox(height: 4),
                   ],
                 ),
@@ -219,6 +227,7 @@ class _AddProjectDialogState extends State<AddStageTypeDialog> {
                               widget.onAdd!(
                                 _nameController.text.trim(),
                                 _commentController.text.trim(),
+                                _reasons,
                               );
                               Navigator.of(context).pop();
                             }

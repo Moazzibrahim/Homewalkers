@@ -10,6 +10,7 @@ import 'package:homewalkers_app/data/data_sources/Admin_with_pagination/fetch_da
 import 'package:homewalkers_app/data/data_sources/get_all_lead_comments.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_sales_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/deals_referal_section.dart';
 import 'package:homewalkers_app/data/models/assign_history_model.dart';
 import 'package:homewalkers_app/data/models/leadsAdminModelWithPagination.dart';
 import 'package:homewalkers_app/presentation/screens/lead_insights_widget.dart';
@@ -237,6 +238,9 @@ class _SalesLeadsDetailsScreenState extends State<AdminLeadDetails> {
                       SizedBox(height: 7.h),
                       // Lead Information Section
                       _buildInfoSection(isDark, primaryColor),
+                      SizedBox(height: 16.h),
+                      // ✅ القسم 3: الصفقات والـ referrals
+                      DealsReferralsSection(leadId: widget.leedId),
                       SizedBox(height: 16.h),
                       _buildAssignHistorySection(isDark, primaryColor),
                       SizedBox(height: 16.h),

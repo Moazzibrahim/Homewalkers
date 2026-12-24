@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
+import 'package:homewalkers_app/data/data_sources/get_stage_types_api_service.dart';
 import 'package:homewalkers_app/presentation/viewModels/campaigns/get/cubit/get_campaigns_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/channels/channels_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/channels/channels_state.dart';
@@ -41,6 +42,7 @@ class FilterDialog extends StatefulWidget {
   final DateTime? initialLastCommentDateEnd;
   final DateTime? initialOldStageStartDate;
   final DateTime? initialOldStageEndDate;
+  final List<String>? initialStageReasons;
 
   const FilterDialog({
     super.key,
@@ -64,6 +66,7 @@ class FilterDialog extends StatefulWidget {
     this.initialLastCommentDateEnd,
     this.initialOldStageStartDate,
     this.initialOldStageEndDate,
+    this.initialStageReasons,
   });
 
   @override
@@ -144,6 +147,9 @@ class _FilterDialogState extends State<FilterDialog> {
   late String _originalSearchText;
   List<String> _selectedMovedFromSalesIds = [];
   late List<String> _originalMovedFromSalesIds;
+  List<String> _reasonOptions = [];
+  List<String> _selectedStageReasons = [];
+  late List<String> _originalStageReasons;
 
   @override
   void initState() {
@@ -196,6 +202,13 @@ class _FilterDialogState extends State<FilterDialog> {
     _originalOldStageStartDate = _oldStageStartDate;
     _originalOldStageEndDate = _oldStageEndDate;
     _originalSearchText = _nameController.text;
+    _selectedStageReasons = List.from(widget.initialStageReasons ?? []);
+    _originalStageReasons = List.from(_selectedStageReasons);
+    StageTypeApiService().fetchStageTypes().then((res) {
+      if (mounted && res != null) {
+        setState(() => _reasonOptions = res.allReasons);
+      }
+    });
   }
 
   @override
@@ -339,6 +352,7 @@ class _FilterDialogState extends State<FilterDialog> {
                         'oldStageDateStart': _originalOldStageStartDate,
                         'oldStageDateEnd': _originalOldStageEndDate,
                         'movedFromSalesIds': _originalMovedFromSalesIds,
+                        'stageReasons': _originalStageReasons,
                       });
                     },
                     padding: EdgeInsets.all((8 * tabletScale).r),
@@ -728,6 +742,25 @@ class _FilterDialogState extends State<FilterDialog> {
                   }
                 },
               ),
+
+              SizedBox(height: (12 * tabletHeightScale).h),
+              // Stage Reasons Multi Select
+              if (_reasonOptions.isNotEmpty)
+                MultiSelectDropdown(
+                  hint: "Choose Stage Reasons (Multiple)",
+                  // السبب نفسه هو الـ id والاسم
+                  items:
+                      _reasonOptions
+                          .where((r) => r.trim().isNotEmpty)
+                          .toSet() // من غير تكرار
+                          .map((r) => MultiSelectItem(id: r, name: r))
+                          .toList(),
+                  selectedIds: _selectedStageReasons,
+                  selectedNames: _selectedStageReasons,
+                  onSelectionChanged: (ids, names) {
+                    setState(() => _selectedStageReasons = ids);
+                  },
+                ),
               SizedBox(height: (12 * tabletHeightScale).h),
 
               // Stage Date Fields
@@ -1068,6 +1101,7 @@ class _FilterDialogState extends State<FilterDialog> {
                           'oldStageDateStart': null,
                           'oldStageDateEnd': null,
                           'movedFromSalesIds': <String>[],
+                          'stageReasons': <String>[],
                         });
                       },
                       child: Text(
@@ -1185,6 +1219,7 @@ class _FilterDialogState extends State<FilterDialog> {
                           'oldStageDateStart': _oldStageStartDate,
                           'oldStageDateEnd': _oldStageEndDate,
                           'movedFromSalesIds': _selectedMovedFromSalesIds,
+                          'stageReasons': _selectedStageReasons,
                         });
                       },
                       style: ElevatedButton.styleFrom(

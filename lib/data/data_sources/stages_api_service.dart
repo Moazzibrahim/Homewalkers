@@ -11,7 +11,20 @@ class StagesApiService {
     final url = Uri.parse('${Constants.baseUrl}/stage?stageisactivate=true');
 
     try {
-      final response = await http.get(url);
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token') ?? '';
+
+      final response = await http.get(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
+
+      print('STAGES URL: $url');
+      print('STAGES STATUS: ${response.statusCode}');
+      print('STAGES BODY: ${response.body}');
 
       if (response.statusCode == 200) {
         final jsonBody = jsonDecode(response.body);
@@ -36,7 +49,6 @@ class StagesApiService {
             }
           }
           // ✅ نحفظهم في SharedPreferences
-          final prefs = await SharedPreferences.getInstance();
           if (freshId != null) {
             await prefs.setString('fresh_stage_id', freshId);
             print('✅ Saved Fresh stage ID: $freshId');

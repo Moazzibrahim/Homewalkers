@@ -445,6 +445,10 @@ class LeadDataPagination {
   String? question5_text;
   String? question5_answer;
   bool? hidesalesnameonleadcomments;
+  final List<dynamic> moreDeals;
+  final String? linkedTo;
+  final String? linkedReason;
+  final String? linkedAt;
 
   LeadDataPagination({
     this.id,
@@ -508,6 +512,10 @@ class LeadDataPagination {
     this.question5_text,
     this.question5_answer,
     this.hidesalesnameonleadcomments,
+    this.moreDeals = const [],
+    this.linkedTo,
+    this.linkedReason,
+    this.linkedAt,
   });
 
   factory LeadDataPagination.fromJson(Map<String, dynamic> json) {
@@ -595,6 +603,10 @@ class LeadDataPagination {
       question5_text: json['question5_text'] as String?,
       question5_answer: json['question5_answer'] as String?,
       hidesalesnameonleadcomments: json["hidesalesnameonleadcomments"],
+      moreDeals: json['moreDeals'] as List<dynamic>? ?? const [],
+      linkedTo: json['linkedTo']?.toString(),
+      linkedReason: json['linkedReason']?.toString(),
+      linkedAt: json['linkedAt']?.toString(),
     );
   }
 

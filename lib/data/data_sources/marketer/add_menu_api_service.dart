@@ -61,9 +61,13 @@ class AddMenuApiService {
     await postData(url: url, body: body);
   }
 
-  Future<void> addStageType(String name, String comment) async {
+  Future<void> addStageType(
+    String name,
+    String comment,
+    List<String> reasons,
+  ) async {
     String url = '${Constants.baseUrl}/stagetype';
-    final body = {"name": name, "Comment": comment};
+    final body = {"name": name, "Comment": comment, "reasons": reasons};
     await postData(url: url, body: body);
   }
 

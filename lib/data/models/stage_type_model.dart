@@ -18,6 +18,12 @@ class StageTypeResponse {
               .toList(),
     );
   }
+
+  /// كل الأسباب من كل الأنواع بدون تكرار (لفلتر الليدز)
+  List<String> get allReasons =>
+      <String>{
+        for (final type in data ?? <StageDatam>[]) ...type.reasons,
+      }.toList();
 }
 
 class Pagination {
@@ -41,6 +47,7 @@ class StageDatam {
   final String? name;
   final String? slug;
   final String? comment;
+  final List<String> reasons;
   final String? isStageTypeActivate;
   final String? createdAt;
   final String? updatedAt;
@@ -51,6 +58,7 @@ class StageDatam {
     this.name,
     this.slug,
     this.comment,
+    this.reasons = const [],
     this.isStageTypeActivate,
     this.createdAt,
     this.updatedAt,
@@ -61,8 +69,11 @@ class StageDatam {
     return StageDatam(
       id: json['_id'] as String?,
       name: json['name'] as String?,
-      slug: json['slug'] as String?, // nullable field, not always present
+      slug: json['slug'] as String?,
       comment: json['Comment'] as String?,
+      reasons:
+          (json['reasons'] as List<dynamic>?)?.whereType<String>().toList() ??
+          const [],
       isStageTypeActivate: json['isstagetypeactivate'] as String?,
       createdAt: json['createdAt'] as String?,
       updatedAt: json['updatedAt'] as String?,

@@ -38,10 +38,14 @@ class AddInMenuCubit extends Cubit<AddInMenuState> {
     }
   }
 
-  Future<void> addStagetype(String name, String comment) async {
+  Future<void> addStagetype(
+    String name,
+    String comment,
+    List<String> reasons,
+  ) async {
     emit(AddInMenuLoading());
     try {
-      await _apiService.addStageType(name, comment);
+      await _apiService.addStageType(name, comment, reasons);
       emit(AddInMenuSuccess(message: 'Added successfully'));
     } catch (e) {
       emit(AddInMenuError(message: 'Failed to add: $e'));
@@ -335,10 +339,11 @@ class AddInMenuCubit extends Cubit<AddInMenuState> {
     String name,
     String stageId,
     String comment,
+    List<String> reasons,
   ) async {
     emit(AddInMenuLoading());
     try {
-      await _updateApiService.updateStageType(name, stageId, comment);
+      await _updateApiService.updateStageType(name, stageId, comment, reasons);
       emit(AddInMenuSuccess(message: 'stage type updated successfully'));
     } catch (e) {
       emit(AddInMenuError(message: 'Failed to update: $e'));

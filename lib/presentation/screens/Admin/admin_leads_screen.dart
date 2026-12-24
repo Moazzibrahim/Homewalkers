@@ -20,6 +20,7 @@ import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
+import 'package:homewalkers_app/data/models/Deals/lead_link_tags.dart';
 import 'package:homewalkers_app/data/models/leadsAdminModelWithPagination.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/admin_data_dashboard_screen.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/admin_lead_details.dart';
@@ -169,6 +170,8 @@ class AdminLeadsScreen extends StatefulWidget {
   final DateTime? creationFrom;
   final DateTime? creationTo;
   final String? initialSearch;
+  // ✅ القسم 3.7: another_deal | referral | true
+  final String? linkedFilter;
 
   const AdminLeadsScreen({
     super.key,
@@ -187,6 +190,7 @@ class AdminLeadsScreen extends StatefulWidget {
     this.creationFrom,
     this.creationTo,
     this.initialSearch,
+    this.linkedFilter,
   });
 
   @override
@@ -245,6 +249,8 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
   final ScrollController _trashScrollController = ScrollController();
   late final WaUnreadCubit _waUnread;
   late final LeadChatResolver _chatResolver;
+  List<String> _selectedStageReasonsFilter = [];
+  String? _linkedFilter; // ✅ فلتر Deals / Referral
 
   @override
   void initState() {
@@ -261,6 +267,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
     _selectedChannelFilter = [...?widget.channelIds];
     _selectedProjectFilter = [...?widget.projectIds];
     _selectedCampaignFilter = [...?widget.campaignIds];
+    _linkedFilter = widget.linkedFilter;
     _startDateFilter = widget.creationFrom;
     _endDateFilter = widget.creationTo;
     if (widget.initialSearch != null && widget.initialSearch!.isNotEmpty) {
@@ -328,6 +335,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
       ignoreDuplicate: _showDuplicatesOnly,
       data: widget.data,
       transferefromdata: widget.transferefromdata,
+      linked: _linkedFilter,
       salesIds:
           widget.salesIdss != null && widget.salesIdss!.isNotEmpty
               ? widget.salesIdss
@@ -366,6 +374,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
             _assignedToFilter != null ||
             _startDateFilter != null ||
             _endDateFilter != null ||
+            _selectedStageReasonsFilter.isNotEmpty ||
             _lastStageUpdateStartFilter != null ||
             _lastStageUpdateEndFilter != null ||
             _oldStageNameFilter != null) {
@@ -444,6 +453,11 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
           duplicates: _showDuplicatesOnly,
           data: widget.data,
           transferefromdata: widget.transferefromdata,
+          linked: _linkedFilter,
+          stageReasons:
+              _selectedStageReasonsFilter.isNotEmpty
+                  ? _selectedStageReasonsFilter
+                  : null,
         )
         .whenComplete(() {
           _isFetchingMore = false;
@@ -522,6 +536,11 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
       ignoreDuplicate: _showDuplicatesOnly,
       data: widget.data,
       transferefromdata: widget.transferefromdata,
+      linked: _linkedFilter,
+      stageReasons:
+          _selectedStageReasonsFilter.isNotEmpty
+              ? _selectedStageReasonsFilter
+              : null,
     );
   }
 
@@ -647,7 +666,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                           ],
                         ),
                         child: FloatingActionButton(
-                          heroTag: 'wa_chats_fab',
+                          heroTag: null, // بدل 'wa_chats_fab'
                           backgroundColor: Colors.transparent,
                           elevation: 0,
                           onPressed: () {
@@ -903,6 +922,41 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                           ),
                         ),
               ),
+              // ✅ القسم 3: فلتر "Deals"
+              if (!_isSearchVisible)
+                PopupMenuButton<String>(
+                  tooltip: "Deals",
+                  icon: Icon(
+                    Icons.handshake_outlined,
+                    color:
+                        _linkedFilter != null
+                            ? Colors.green
+                            : Theme.of(context).brightness == Brightness.light
+                            ? Constants.mainlightmodecolor
+                            : Constants.mainDarkmodecolor,
+                  ),
+                  enabled: selectedTab == 0,
+                  onSelected: (value) {
+                    setState(
+                      () => _linkedFilter = value.isEmpty ? null : value,
+                    );
+                    _applyCurrentFilters();
+                  },
+                  itemBuilder:
+                      (_) => [
+                        for (final option in const [
+                          ['', 'All leads'],
+                          ['another_deal', 'More deals'],
+                          ['referral', 'Referrals'],
+                          ['true', 'More deals + Referrals'],
+                        ])
+                          CheckedPopupMenuItem<String>(
+                            value: option[0],
+                            checked: (_linkedFilter ?? '') == option[0],
+                            child: Text(option[1]),
+                          ),
+                      ],
+                ),
               SizedBox(width: (10 * tabletWidthScale).w),
               // ✅ زر الفلتر (كما هو دون تغيير)
               IconButton(
@@ -996,6 +1050,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                               initialOldStageEndDate: null,
                               initialMovedFromSalesIds:
                                   _selectedMovedFromSalesFilter, // NEW
+                              initialStageReasons: _selectedStageReasonsFilter,
                             ),
                           );
                         },
@@ -1043,6 +1098,9 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                       _oldStageNameFilter = filters['oldStageName'];
                       _oldStageDateStartFilter = filters['oldStageDateStart'];
                       _oldStageDateEndFilter = filters['oldStageDateEnd'];
+                      _selectedStageReasonsFilter = List<String>.from(
+                        filters['stageReasons'] ?? [],
+                      );
                     });
                     _applyCurrentFilters();
                   }
@@ -1390,6 +1448,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                       transferefromdata:
                                                           widget
                                                               .transferefromdata,
+                                                      linked: _linkedFilter,
                                                       salesIds:
                                                           widget.salesIdss !=
                                                                       null &&
@@ -1421,6 +1480,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                 data: widget.data,
                                                 transferefromdata:
                                                     widget.transferefromdata,
+                                                linked: _linkedFilter,
                                                 salesIds:
                                                     widget.salesIdss != null &&
                                                             widget
@@ -1503,6 +1563,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                     transferefromdata:
                                                         widget
                                                             .transferefromdata,
+                                                    linked: _linkedFilter,
                                                     salesIds:
                                                         widget.salesIdss !=
                                                                     null &&
@@ -1557,6 +1618,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                   data: widget.data,
                                                   transferefromdata:
                                                       widget.transferefromdata,
+                                                  linked: _linkedFilter,
                                                   salesIds:
                                                       widget.salesIdss !=
                                                                   null &&
@@ -1782,6 +1844,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                         data: widget.data,
                                         transferefromdata:
                                             widget.transferefromdata,
+                                        linked: _linkedFilter,
                                         salesIds:
                                             widget.salesIdss != null &&
                                                     widget.salesIdss!.isNotEmpty
@@ -1970,6 +2033,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                         data: widget.data,
                                         transferefromdata:
                                             widget.transferefromdata,
+                                        linked: _linkedFilter,
                                         salesIds:
                                             widget.salesIdss != null &&
                                                     widget.salesIdss!.isNotEmpty
@@ -2042,6 +2106,8 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                           _selectedCommunicationWayFilter = [];
                           _selectedCampaignFilter = [];
                           _selectedMovedFromSalesFilter = [];
+                          _selectedStageReasonsFilter = [];
+                          _linkedFilter = widget.linkedFilter;
                         });
 
                         if (widget.stageName != null &&
@@ -2053,6 +2119,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                               .fetchLeads(
                                 data: widget.data,
                                 transferefromdata: widget.transferefromdata,
+                                linked: _linkedFilter,
                               );
                         }
                       },
@@ -2415,6 +2482,8 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                           _selectedCommunicationWayFilter = [];
                           _selectedCampaignFilter = [];
                           _selectedMovedFromSalesFilter = [];
+                          _selectedStageReasonsFilter = [];
+                          _linkedFilter = widget.linkedFilter;
                           // ✅ خليك دايمًا ماسك الـ stage اللي دخل بيها المستخدم
                           _selectedStageFilter =
                               widget.stageId != null &&
@@ -2438,6 +2507,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                 ignoreDuplicate: _showDuplicatesOnly,
                                 data: widget.data,
                                 transferefromdata: widget.transferefromdata,
+                                linked: _linkedFilter,
                               )
                               .then((_) {
                                 log("✅ Leads fetched successfully");
@@ -2448,6 +2518,7 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                     ignoreDuplicate: true,
                                     data: widget.data,
                                     transferefromdata: widget.transferefromdata,
+                                    linked: _linkedFilter,
                                   );
                                 } else {}
                               });
@@ -3083,6 +3154,14 @@ class _ManagerLeadsScreenState extends State<AdminLeadsScreen> {
                                                     letterSpacing: 1,
                                                     color: Color(0xff003178),
                                                   ),
+                                                ),
+
+                                                // ✅ القسم 3.7: tags
+                                                LeadLinkTags(
+                                                  moreDealsCount:
+                                                      lead.moreDeals.length,
+                                                  linkedReason:
+                                                      lead.linkedReason,
                                                 ),
 
                                                 SizedBox(

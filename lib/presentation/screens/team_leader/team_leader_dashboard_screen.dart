@@ -9,6 +9,8 @@ import 'package:homewalkers_app/data/data_sources/team_leader/get_dashboard_lead
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_model.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/meetingCommentsScreen.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_notifications_screen.dart';
@@ -63,11 +65,37 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
   double _scale = 1.0;
   double _s(double v) => v * _scale; // بديل .w / .h / .sp / .r
 
+  LinkedStats? _linkedStats;
+
+  Future<void> _loadLinkedStats() async {
+    try {
+      final stats = await LinkedLeadsApiService().fetchStats();
+      if (mounted) setState(() => _linkedStats = stats);
+    } catch (e) {
+      print('linked stats error: $e');
+    }
+  }
+
+  void _openLinkedLeads(String filter) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder:
+            (_) => TeamLeaderAssignScreen(
+              linkedFilter: filter,
+              data: false,
+              transferfromdata: true,
+            ),
+      ),
+    ).then((_) => _loadLinkedStats());
+  }
+
   void _onLeadCreated() {
     if (!mounted) return;
     print("lead created signal -> refreshing team leader dashboard");
     _dashboardCubit.fetchDashboard();
     context.read<NotificationCubit>().fetchNotifications();
+    _loadLinkedStats();
   }
 
   @override
@@ -76,6 +104,8 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
     WidgetsBinding.instance.addObserver(this);
     _waUnread = WaUnreadCubit(WaChatApi())..init();
     LeadEvents.leadCreated.addListener(_onLeadCreated);
+
+    _loadLinkedStats();
 
     _checkAuth();
 
@@ -97,6 +127,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
         if (!mounted) return;
         _dashboardCubit.fetchDashboard();
         context.read<NotificationCubit>().fetchNotifications();
+        _loadLinkedStats();
       });
     }
   }
@@ -176,7 +207,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                             ],
                           ),
                           child: FloatingActionButton(
-                            heroTag: 'wa_chats_fab',
+                            heroTag: null, // بدل 'wa_chats_fab'
                             backgroundColor: Colors.transparent,
                             elevation: 0,
                             onPressed: () {
@@ -422,6 +453,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
           onRefresh: () async {
             await _dashboardCubit.fetchDashboard();
             await context.read<SalesCubit>().fetchAllSales();
+            _loadLinkedStats();
           },
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -498,7 +530,7 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                                   .toList();
 
                           // عدد الـ items = Leads + Fresh + Pending + باقي الـ stages
-                          int itemCount = 1; // Leads card
+                          int itemCount = 3; // Leads card
                           if (teamLeaderFresh != null &&
                               teamleaderfreshcount > 0) {
                             itemCount++; // Fresh card
@@ -539,7 +571,28 @@ class _TeamLeaderDashboardScreenState extends State<TeamLeaderDashboardScreen>
                                 );
                               }
                               currentIndex++;
-
+                              if (index == currentIndex ||
+                                  index == currentIndex + 1) {
+                                final isDeals = index == currentIndex;
+                                final count =
+                                    (isDeals
+                                        ? _linkedStats?.moreDeals
+                                        : _linkedStats?.referral) ??
+                                    0;
+                                return _dashboardCard(
+                                  isDeals ? 'More deals' : 'Referrals',
+                                  '$count',
+                                  isDeals
+                                      ? Icons.add_business_rounded
+                                      : Icons.group_add_rounded,
+                                  totalCount: totalLeads.toInt(),
+                                  onTap:
+                                      () => _openLinkedLeads(
+                                        isDeals ? 'another_deal' : 'referral',
+                                      ),
+                                );
+                              }
+                              currentIndex += 2;
                               // 🌱 Fresh Card (if exists)
                               if (teamLeaderFresh != null &&
                                   teamleaderfreshcount > 0) {

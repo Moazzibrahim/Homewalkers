@@ -7,6 +7,7 @@ import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_lead_comments.dart';
 import 'package:homewalkers_app/data/data_sources/get_all_sales_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/deals_referal_section.dart';
 import 'package:homewalkers_app/presentation/screens/lead_lock_widget.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_comments_screen.dart';
 import 'package:homewalkers_app/presentation/screens/lead_insights_widget.dart';
@@ -337,6 +338,8 @@ class _SalesLeadsDetailsScreenState
                       _buildHeroHeaderCard(isDark, primaryColor),
                       SizedBox(height: 7.h),
                       _buildInfoSection(isDark, primaryColor),
+                      SizedBox(height: 16.h),
+                      DealsReferralsSection(leadId: widget.leedId),
                       SizedBox(height: 16.h),
                       // ✅ Response time + تاريخ الإنشاء (3.1) — من غير ما يبان أي assign لحد تاني
                       LeadInsightsSection(

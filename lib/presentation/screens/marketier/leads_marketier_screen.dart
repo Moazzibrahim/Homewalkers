@@ -16,6 +16,7 @@ import 'package:homewalkers_app/data/data_sources/get_channels_api_service.dart'
 import 'package:homewalkers_app/data/data_sources/marketer/edit_lead_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/projects_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/lead_link_tags.dart';
 import 'package:homewalkers_app/data/models/new_marketer_pagination_model.dart';
 import 'package:homewalkers_app/presentation/screens/lead_chat_button.dart';
 import 'package:homewalkers_app/presentation/screens/marketier/marketer_lead_details_screen.dart';
@@ -74,6 +75,7 @@ class LeadsMarketierScreen extends StatefulWidget {
   final bool? data;
   final bool? transferefromdata;
   final int? leadsCount; // ✅ أضف ده
+  final String? linkedFilter;
 
   const LeadsMarketierScreen({
     super.key,
@@ -83,6 +85,7 @@ class LeadsMarketierScreen extends StatefulWidget {
     this.data,
     this.transferefromdata,
     this.leadsCount, // ✅ أضف ده
+    this.linkedFilter,
   });
 
   @override
@@ -151,6 +154,7 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
     _scrollController.addListener(_onScroll);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<GetLeadsMarketerCubit>().linkedFilter = widget.linkedFilter;
       final stage = widget.stageName;
       if (stage != null) {
         _selectedStageFilter = [stage];
@@ -229,7 +233,11 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
       channelIds: _selectedChannelIdsFilter,
       campaignIds: _selectedCampaignIdsFilter,
       communicationWayIds: _selectedCommunicationWayIdsFilter,
-      stageIds: _selectedStageIdsFilter,
+      stageIds:
+          _selectedStageIdsFilter ??
+          (widget.stageName != null && widget.stageName!.isNotEmpty
+              ? [widget.stageName!]
+              : null),
       creationDateFrom: _startDate,
       creationDateTo: _endDate,
       lastStageUpdateFrom: _lastStageUpdateStart,
@@ -429,6 +437,49 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                           ),
                         ),
               ),
+              if (!_isSearchVisible)
+                PopupMenuButton<String>(
+                  tooltip: "Deals",
+                  enabled: selectedTab == 0,
+                  icon: Icon(
+                    Icons.handshake_outlined,
+                    color:
+                        context.read<GetLeadsMarketerCubit>().linkedFilter !=
+                                null
+                            ? Colors.green
+                            : Constants.maincolor,
+                  ),
+                  onSelected: (value) {
+                    setState(() {
+                      context.read<GetLeadsMarketerCubit>().linkedFilter =
+                          value.isEmpty ? null : value;
+                      _showCheckboxes = false;
+                      _selectedLeads.clear();
+                      _selectedSalesIds.clear();
+                      _selectedLeadStagesIds.clear();
+                    });
+                    _applyCurrentFiltersWithPagination();
+                  },
+                  itemBuilder:
+                      (_) => [
+                        for (final option in const [
+                          ['', 'All leads'],
+                          ['another_deal', 'More deals'],
+                          ['referral', 'Referrals'],
+                          ['true', 'More deals + Referrals'],
+                        ])
+                          CheckedPopupMenuItem<String>(
+                            value: option[0],
+                            checked:
+                                (context
+                                        .read<GetLeadsMarketerCubit>()
+                                        .linkedFilter ??
+                                    '') ==
+                                option[0],
+                            child: Text(option[1]),
+                          ),
+                      ],
+                ),
               SizedBox(width: (10 * tabletWidthScale).w),
               // ✅ Filter Button (Admin style)
               Container(
@@ -1916,11 +1967,15 @@ class _ManagerLeadsScreenState extends State<LeadsMarketierScreen> {
                                                 color: Constants.maincolor,
                                               ),
                                             ),
+                                            LeadLinkTags(
+                                              moreDealsCount:
+                                                  lead.moreDeals.length,
+                                              linkedReason: lead.linkedReason,
+                                            ),
                                             SizedBox(
                                               height:
                                                   (15 * tabletHeightScale).h,
                                             ),
-
                                             /// SALESMAN + CREATED
                                             Row(
                                               crossAxisAlignment:

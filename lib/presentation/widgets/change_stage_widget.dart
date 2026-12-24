@@ -176,25 +176,15 @@ class _CustomChangeStageWidgetState extends State<CustomChangeStageWidget> {
     if ((stage == "done deal" || stage == "eoi") &&
         widget.onDoneDealDataChanged != null) {
       final data = {
-        'unitPrice':
-            unitPriceController.text.isNotEmpty
-                ? unitPriceController.text
-                : '0',
-        'unitNumber':
-            unitnumberController.text.isNotEmpty
-                ? unitnumberController.text
-                : '1',
-        'commissionRatio':
-            commissionRatioController.text.isNotEmpty
-                ? commissionRatioController.text
-                : '0',
-        'commissionMoney':
-            commissionMoney.isNotEmpty ? commissionMoney : '0.00',
+        'unitPrice': unitPriceController.text.trim(),
+        'unitNumber': unitnumberController.text.trim(),
+        'commissionRatio': commissionRatioController.text.trim(),
+        'commissionMoney': commissionMoney,
         'cashbackRatio':
-            cashbackRatioController.text.isNotEmpty
-                ? cashbackRatioController.text
+            cashbackRatioController.text.trim().isNotEmpty
+                ? cashbackRatioController.text.trim()
                 : '0',
-        'cashbackMoney': cashbackMoney.isNotEmpty ? cashbackMoney : '0.00',
+        'cashbackMoney': cashbackMoney,
       };
 
       widget.onDoneDealDataChanged!(data);
@@ -381,10 +371,15 @@ class _CustomChangeStageWidgetState extends State<CustomChangeStageWidget> {
                         } else if (value != null) {
                           isAnswered = true;
                         }
-
+                        final picked = stages.firstWhere(
+                          (stage) => stage.name == value,
+                        );
+                        print(
+                          'BASE=${Constants.baseUrl} | $value | type=${picked.stagetype?.name} | reasons=${picked.stagetype?.reasons}',
+                        );
                         // إرسال البيانات فور الاختيار
                         widget.onStageSelected(value ?? '', selectedStageId);
-                      //  _notifyDoneDealData(); // لو Stage = Done Deal
+                        //  _notifyDoneDealData(); // لو Stage = Done Deal
                       });
                     },
                   );
@@ -432,9 +427,7 @@ class _CustomChangeStageWidgetState extends State<CustomChangeStageWidget> {
                       }
                       return null;
                     },
-                    textInputType: const TextInputType.numberWithOptions(
-                      decimal: false,
-                    ),
+                    textInputType: TextInputType.text,
                   ),
                   SizedBox(height: 12.h),
                   CustomTextField(

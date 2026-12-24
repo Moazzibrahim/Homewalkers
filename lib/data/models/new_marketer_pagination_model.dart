@@ -218,6 +218,10 @@ class Datum {
   List<LeadStage>? leadStages;
   List<LeadAssign>? leadAssigns;
   LastComment? lastComment;
+  final List<dynamic> moreDeals;
+  final String? linkedTo;
+  final String? linkedReason;
+  final String? linkedAt;
 
   Datum({
     this.id,
@@ -279,6 +283,10 @@ class Datum {
     this.leadStages,
     this.leadAssigns,
     this.lastComment,
+    this.moreDeals = const [],
+    this.linkedTo,
+    this.linkedReason,
+    this.linkedAt,
   });
 
   factory Datum.fromJson(Map<String, dynamic> json) => Datum(
@@ -368,6 +376,10 @@ class Datum {
         json["lastComment"] == null
             ? null
             : LastComment.fromJson(json["lastComment"]),
+    moreDeals: json['moreDeals'] as List<dynamic>? ?? const [],
+    linkedTo: json['linkedTo']?.toString(),
+    linkedReason: json['linkedReason']?.toString(),
+    linkedAt: json['linkedAt']?.toString(),
   );
 
   Map<String, dynamic> toJson() => {

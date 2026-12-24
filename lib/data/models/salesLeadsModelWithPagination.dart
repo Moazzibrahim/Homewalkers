@@ -453,6 +453,11 @@ class LeadPagination {
   String? question4_answer;
   String? question5_text;
   String? question5_answer;
+  // ✅ القسم 3: صفقات إضافية و referral
+  List<dynamic> moreDeals;
+  String? linkedTo;
+  String? linkedReason;
+  String? linkedAt;
 
   LeadPagination({
     this.id,
@@ -518,6 +523,10 @@ class LeadPagination {
     this.question4_answer,
     this.question5_text,
     this.question5_answer,
+    this.moreDeals = const [],
+    this.linkedTo,
+    this.linkedReason,
+    this.linkedAt,
   });
 
   factory LeadPagination.fromJson(Map<String, dynamic> json) => LeadPagination(
@@ -603,6 +612,10 @@ class LeadPagination {
     question4_answer: json['question4_answer'] as String?,
     question5_text: json['question5_text'] as String?,
     question5_answer: json['question5_answer'] as String?,
+    moreDeals: json["moreDeals"] as List<dynamic>? ?? const [],
+    linkedTo: json["linkedTo"]?.toString(),
+    linkedReason: json["linkedReason"]?.toString(),
+    linkedAt: json["linkedAt"]?.toString(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -665,6 +678,10 @@ class LeadPagination {
     "emailVerification": emailVerification?.toJson(),
     "leadType": leadType,
     "transferStatus": transferStatus,
+    "moreDeals": moreDeals,
+    "linkedTo": linkedTo,
+    "linkedReason": linkedReason,
+    "linkedAt": linkedAt,
   };
 }
 

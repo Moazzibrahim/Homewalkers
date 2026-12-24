@@ -20,6 +20,8 @@ class AddCommentCubit extends Cubit<AddCommentState> {
     required String leed,
     required String userlog,
     required String usernamelog,
+    List<String>? reasons,
+    String? stageId,
   }) async {
     emit(AddCommentLoading());
 
@@ -32,6 +34,8 @@ class AddCommentCubit extends Cubit<AddCommentState> {
         leed: leed,
         userlog: userlog,
         usernamelog: usernamelog,
+        stageId: stageId,
+        reasons: reasons,
       );
 
       if (response != null) {
@@ -45,37 +49,37 @@ class AddCommentCubit extends Cubit<AddCommentState> {
   }
 
   Future<void> editLastDateComment(String id) async {
-  final link = '${Constants.baseUrl}/users/$id';
-  final url = Uri.parse(link);
+    final link = '${Constants.baseUrl}/users/$id';
+    final url = Uri.parse(link);
 
-  final now = DateTime.now().toUtc();
-  final String currentDateTime = now.toIso8601String();
+    final now = DateTime.now().toUtc();
+    final String currentDateTime = now.toIso8601String();
 
-  Map<String, dynamic> body = {'lastcommentdate': currentDateTime};
+    Map<String, dynamic> body = {'lastcommentdate': currentDateTime};
 
-  try {
-    // جلب التوكن من SharedPreferences
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token') ?? '';
+    try {
+      // جلب التوكن من SharedPreferences
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token') ?? '';
 
-    final response = await http.put(
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token', // إضافة التوكن هنا
-      },
-      body: jsonEncode(body),
-    );
-
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      print("✅ lastcommentdate updated successfully.");
-    } else {
-      print(
-        "❌ Failed to update last comment date: ${response.statusCode} - ${response.body}",
+      final response = await http.put(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token', // إضافة التوكن هنا
+        },
+        body: jsonEncode(body),
       );
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        print("✅ lastcommentdate updated successfully.");
+      } else {
+        print(
+          "❌ Failed to update last comment date: ${response.statusCode} - ${response.body}",
+        );
+      }
+    } catch (e) {
+      print("❌ Error updating last comment date: $e");
     }
-  } catch (e) {
-    print("❌ Error updating last comment date: $e");
   }
-}
 }

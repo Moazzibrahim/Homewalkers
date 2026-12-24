@@ -632,8 +632,12 @@ class _StagesScreenState extends State<StagesScreen>
           (_) => BlocProvider.value(
             value: context.read<AddInMenuCubit>(),
             child: AddStageTypeDialog(
-              onAdd: (name, comment) {
-                context.read<AddInMenuCubit>().addStagetype(name, comment);
+              onAdd: (name, comment, reasons) {
+                context.read<AddInMenuCubit>().addStagetype(
+                  name,
+                  comment,
+                  reasons,
+                );
               },
             ),
           ),
@@ -690,11 +694,13 @@ class _StagesScreenState extends State<StagesScreen>
               title: "Stage Type",
               initialComment: stage.comment,
               initialName: stage.name,
-              onAdd: (name, comment) {
+              initialReasons: stage.reasons, // مهم جداً
+              onAdd: (name, comment, reasons) {
                 context.read<AddInMenuCubit>().updateStagetype(
                   name,
-                  stage.id.toString(),
+                  stage.id!,
                   comment,
+                  reasons,
                 );
               },
             ),

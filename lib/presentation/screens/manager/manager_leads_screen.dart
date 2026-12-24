@@ -15,6 +15,7 @@ import 'package:homewalkers_app/data/data_sources/leads_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/marketer/edit_lead_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/projects_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/lead_link_tags.dart';
 import 'package:homewalkers_app/data/models/leads_model.dart';
 import 'package:homewalkers_app/data/models/manager_new/manager_leads_pagiantion_model.dart';
 import 'package:homewalkers_app/presentation/screens/lead_chat_button.dart';
@@ -51,6 +52,8 @@ class ManagerLeadsScreen extends StatefulWidget {
   final bool? data;
   final String? salesId;
   final List<String>? salesIds;
+  final String? linkedFilter;
+
   const ManagerLeadsScreen({
     super.key,
     this.stageName,
@@ -59,6 +62,7 @@ class ManagerLeadsScreen extends StatefulWidget {
     this.data,
     this.salesId,
     this.salesIds,
+    this.linkedFilter,
   });
 
   @override
@@ -228,18 +232,7 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
   Future<void> _refreshLeads() async {
     _chatResolver.reset();
     setState(() => _receiveToken++);
-    await context.read<GetManagerLeadsCubit>().getManagerLeadsPagination(
-      search:
-          searchController.text.trim().isEmpty
-              ? null
-              : searchController.text.trim(),
-      data: widget.data ?? false,
-      stageIds: [widget.stageName ?? ''],
-      ignoreDuplicate: widget.showDuplicatesOnly,
-      salesIds:
-          widget.salesIds ??
-          (widget.salesId != null ? [widget.salesId!] : null),
-    );
+    await context.read<GetManagerLeadsCubit>().reload(); // بيحافظ على الفلاتر
     if (mounted) await _loadLockedIds();
   }
 
@@ -258,10 +251,12 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
     searchController.clear();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _cubit = context.read<GetManagerLeadsCubit>();
+      _cubit.linkedFilter = widget.linkedFilter; // null بيمسح الفلتر القديم
       _cubit.getManagerLeadsPagination(
         data: widget.data ?? false,
-        stageIds: [widget.stageName ?? ''],
+        stageIds: widget.stageName == null ? null : [widget.stageName!],
         ignoreDuplicate: widget.showDuplicatesOnly,
         salesIds:
             widget.salesIds ??
@@ -728,7 +723,10 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                           color: Constants.maincolor,
                         ),
                       ),
-
+                      LeadLinkTags(
+                        moreDealsCount: lead.moreDeals.length,
+                        linkedReason: lead.linkedReason,
+                      ),
                       SizedBox(height: 16.h),
 
                       // ── SALESMAN + CREATED DATE ──
@@ -1282,16 +1280,17 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                                   _selectedSalesIds.clear();
                                   _selectedLeadStagesIds.clear();
                                 });
-                                await _cubit.getManagerLeadsPagination(
-                                  data: widget.data ?? false,
-                                  stageIds: [widget.stageName ?? ''],
-                                  ignoreDuplicate: widget.showDuplicatesOnly,
-                                  salesIds:
-                                      widget.salesIds ??
-                                      (widget.salesId != null
-                                          ? [widget.salesId!]
-                                          : null),
-                                );
+                                await _refreshLeads(); // بدل _cubit.getManagerLeadsPagination(...)
+                                // await _cubit.getManagerLeadsPagination(
+                                //   data: widget.data ?? false,
+                                //   stageIds: [widget.stageName ?? ''],
+                                //   ignoreDuplicate: widget.showDuplicatesOnly,
+                                //   salesIds:
+                                //       widget.salesIds ??
+                                //       (widget.salesId != null
+                                //           ? [widget.salesId!]
+                                //           : null),
+                                // );
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text(
@@ -1305,18 +1304,19 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                         },
                       );
                       if (result == true) {
-                        context
-                            .read<GetManagerLeadsCubit>()
-                            .getManagerLeadsPagination(
-                              data: widget.data ?? false,
-                              stageIds: [widget.stageName ?? ''],
-                              ignoreDuplicate: widget.showDuplicatesOnly,
-                              salesIds:
-                                  widget.salesIds ??
-                                  (widget.salesId != null
-                                      ? [widget.salesId!]
-                                      : null),
-                            );
+                        _refreshLeads();
+                        // context
+                        //     .read<GetManagerLeadsCubit>()
+                        //     .getManagerLeadsPagination(
+                        //       data: widget.data ?? false,
+                        //       stageIds: [widget.stageName ?? ''],
+                        //       ignoreDuplicate: widget.showDuplicatesOnly,
+                        //       salesIds:
+                        //           widget.salesIds ??
+                        //           (widget.salesId != null
+                        //               ? [widget.salesId!]
+                        //               : null),
+                        //     );
                         setState(() {
                           _showCheckboxes = false;
                           _selectedLeads.clear();
@@ -1456,39 +1456,41 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                                         initialCommunicationWayId:
                                             selectedLead.communicationway?.id,
                                         isCold: selectedLead.leedtype == "Cold",
-                                        onSuccess: () {
-                                          final leadsCubit =
-                                              context
-                                                  .read<GetManagerLeadsCubit>();
-                                          leadsCubit.getManagerLeadsPagination(
-                                            data: widget.data ?? false,
-                                            stageIds: [widget.stageName ?? ''],
-                                            ignoreDuplicate:
-                                                widget.showDuplicatesOnly,
-                                            salesIds:
-                                                widget.salesIds ??
-                                                (widget.salesId != null
-                                                    ? [widget.salesId!]
-                                                    : null),
-                                          );
-                                        },
+                                        onSuccess: () => _refreshLeads(),
+                                        // onSuccess: () {
+                                        //   final leadsCubit =
+                                        //       context
+                                        //           .read<GetManagerLeadsCubit>();
+                                        //   leadsCubit.getManagerLeadsPagination(
+                                        //     data: widget.data ?? false,
+                                        //     stageIds: [widget.stageName ?? ''],
+                                        //     ignoreDuplicate:
+                                        //         widget.showDuplicatesOnly,
+                                        //     salesIds:
+                                        //         widget.salesIds ??
+                                        //         (widget.salesId != null
+                                        //             ? [widget.salesId!]
+                                        //             : null),
+                                        //   );
+                                        // },
                                       ),
                                     ),
                               );
                               if (result == true) {
-                                context
-                                    .read<GetManagerLeadsCubit>()
-                                    .getManagerLeadsPagination(
-                                      data: widget.data ?? false,
-                                      stageIds: [widget.stageName ?? ''],
-                                      ignoreDuplicate:
-                                          widget.showDuplicatesOnly,
-                                      salesIds:
-                                          widget.salesIds ??
-                                          (widget.salesId != null
-                                              ? [widget.salesId!]
-                                              : null),
-                                    );
+                                _refreshLeads();
+                                // context
+                                //     .read<GetManagerLeadsCubit>()
+                                //     .getManagerLeadsPagination(
+                                //       data: widget.data ?? false,
+                                //       stageIds: [widget.stageName ?? ''],
+                                //       ignoreDuplicate:
+                                //           widget.showDuplicatesOnly,
+                                //       salesIds:
+                                //           widget.salesIds ??
+                                //           (widget.salesId != null
+                                //               ? [widget.salesId!]
+                                //               : null),
+                                //     );
                               }
                             }
                             : null,
@@ -1617,19 +1619,8 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                                           _debounce = Timer(
                                             const Duration(milliseconds: 500),
                                             () {
-                                              cubit.getManagerLeadsPagination(
+                                              cubit.reload(
                                                 search: value.trim(),
-                                                data: widget.data ?? false,
-                                                stageIds: [
-                                                  widget.stageName ?? '',
-                                                ],
-                                                ignoreDuplicate:
-                                                    widget.showDuplicatesOnly,
-                                                salesIds:
-                                                    widget.salesIds ??
-                                                    (widget.salesId != null
-                                                        ? [widget.salesId!]
-                                                        : null),
                                               );
                                             },
                                           );
@@ -1667,18 +1658,19 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                                         final cubit =
                                             context
                                                 .read<GetManagerLeadsCubit>();
-                                        cubit.getManagerLeadsPagination(
-                                          search: null,
-                                          data: widget.data ?? false,
-                                          stageIds: [widget.stageName ?? ''],
-                                          ignoreDuplicate:
-                                              widget.showDuplicatesOnly,
-                                          salesIds:
-                                              widget.salesIds ??
-                                              (widget.salesId != null
-                                                  ? [widget.salesId!]
-                                                  : null),
-                                        );
+                                        // cubit.getManagerLeadsPagination(
+                                        //   search: null,
+                                        //   data: widget.data ?? false,
+                                        //   stageIds: [widget.stageName ?? ''],
+                                        //   ignoreDuplicate:
+                                        //       widget.showDuplicatesOnly,
+                                        //   salesIds:
+                                        //       widget.salesIds ??
+                                        //       (widget.salesId != null
+                                        //           ? [widget.salesId!]
+                                        //           : null),
+                                        // );
+                                        cubit.reload(search: ''); // يمسح البحث ويسيب باقي الفلاتر
                                       },
                                       child: Padding(
                                         padding: EdgeInsets.only(right: 8.w),
@@ -1719,6 +1711,46 @@ class _ManagerLeadsScreenState extends State<ManagerLeadsScreen> {
                                   ),
                                 ),
                       ),
+                      if (!_isSearchVisible)
+                        PopupMenuButton<String>(
+                          tooltip: "Deals",
+                          icon: Icon(
+                            Icons.handshake_outlined,
+                            color:
+                                context
+                                            .read<GetManagerLeadsCubit>()
+                                            .linkedFilter !=
+                                        null
+                                    ? Colors.green
+                                    : Constants.maincolor,
+                          ),
+                          onSelected: (value) {
+                            context
+                                .read<GetManagerLeadsCubit>()
+                                .setLinkedFilter(value.isEmpty ? null : value);
+                            _clearSelection();
+                            _refreshLeads();
+                          },
+                          itemBuilder:
+                              (_) => [
+                                for (final option in const [
+                                  ['', 'All leads'],
+                                  ['another_deal', 'More deals'],
+                                  ['referral', 'Referrals'],
+                                  ['true', 'More deals + Referrals'],
+                                ])
+                                  CheckedPopupMenuItem<String>(
+                                    value: option[0],
+                                    checked:
+                                        (context
+                                                .read<GetManagerLeadsCubit>()
+                                                .linkedFilter ??
+                                            '') ==
+                                        option[0],
+                                    child: Text(option[1]),
+                                  ),
+                              ],
+                        ),
                       SizedBox(width: 10.w),
                       Container(
                         decoration: BoxDecoration(

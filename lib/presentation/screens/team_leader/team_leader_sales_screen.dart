@@ -133,7 +133,7 @@ class _TeamLeaderSalesScreenState extends State<TeamLeaderSalesScreen> {
                                     ],
                                   ),
                                   child: FloatingActionButton(
-                                    heroTag: 'wa_chats_fab',
+                                    heroTag: null, // بدل 'wa_chats_fab'
                                     backgroundColor: Colors.transparent,
                                     elevation: 0,
                                     onPressed: () {

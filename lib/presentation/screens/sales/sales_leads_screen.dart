@@ -16,6 +16,7 @@ import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
+import 'package:homewalkers_app/data/models/Deals/lead_link_tags.dart';
 import 'package:homewalkers_app/data/models/salesLeadsModelWithPagination.dart';
 import 'package:homewalkers_app/data/models/stages_models.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/meetingCommentsScreen.dart';
@@ -301,6 +302,8 @@ class SalesLeadsScreen extends StatefulWidget {
   final bool?
   transferfromdata; // true for transferred from data center, false for not transferred, null for all
   final bool showNavBar;
+  final String? linkedFilter;
+
   const SalesLeadsScreen({
     super.key,
     this.stageName,
@@ -308,6 +311,7 @@ class SalesLeadsScreen extends StatefulWidget {
     this.data,
     this.transferfromdata,
     this.showNavBar = true,
+    this.linkedFilter,
   });
 
   @override
@@ -430,6 +434,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
     _chatResolver = LeadChatResolver(); //
     _receiveCubit = LeadReceiveCubit(LeadReceiveApiService());
     //   ..loadPendingCount();
+    context.read<GetLeadsCubit>().linkedFilter = widget.linkedFilter;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       log("🚀 ============ SALES LEADS SCREEN INIT ============");
@@ -672,7 +677,7 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                               ],
                             ),
                             child: FloatingActionButton(
-                              heroTag: 'wa_chats_fab',
+                              heroTag: null, // بدل 'wa_chats_fab'
                               backgroundColor: Colors.transparent,
                               elevation: 0,
                               onPressed: () {
@@ -993,8 +998,43 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
         ),
 
         SizedBox(width: _responsive.horizontalPadding.w * 0.6),
-
-        // ✅ زر الفلتر
+        if (!_isSearchVisible)
+          PopupMenuButton<String>(
+            tooltip: "Deals",
+            icon: Icon(
+              Icons.handshake_outlined,
+              color:
+                  context.read<GetLeadsCubit>().linkedFilter != null
+                      ? Colors.green
+                      : Constants.maincolor,
+            ),
+            onSelected: (value) {
+              setState(() {
+                context.read<GetLeadsCubit>().linkedFilter =
+                    value.isEmpty ? null : value;
+              });
+              _clearSelection();
+              _refreshLeads();
+            },
+            itemBuilder:
+                (_) => [
+                  for (final option in const [
+                    ['', 'All leads'],
+                    ['another_deal', 'More deals'],
+                    ['referral', 'Referrals'],
+                    ['true', 'More deals + Referrals'],
+                  ])
+                    CheckedPopupMenuItem<String>(
+                      value: option[0],
+                      checked:
+                          (context.read<GetLeadsCubit>().linkedFilter ?? '') ==
+                          option[0],
+                      child: Text(option[1]),
+                    ),
+                ],
+          ),
+        SizedBox(width: _responsive.horizontalPadding.w * 0.6),
+        // ✅ زر الفلترا
         IconButton(
           icon: Icon(
             Icons.filter_list,
@@ -2191,9 +2231,12 @@ class _SalesLeadsScreenState extends State<SalesLeadsScreen> {
                             color: const Color(0xff003178),
                           ),
                         ),
-
+                        SizedBox(height: 4.h),
+                        LeadLinkTags(
+                          moreDealsCount: lead.moreDeals.length,
+                          linkedReason: lead.linkedReason,
+                        ),
                         SizedBox(height: 16.h),
-
                         // ── SALESMAN + CREATED DATE ───────────────────
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,

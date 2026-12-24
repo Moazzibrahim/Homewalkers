@@ -18,6 +18,7 @@ import 'package:homewalkers_app/data/data_sources/team_leader/get_dashboard_lead
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
+import 'package:homewalkers_app/data/models/Deals/lead_link_tags.dart';
 import 'package:homewalkers_app/data/models/stages_models.dart';
 import 'package:homewalkers_app/data/models/teamleader_pagination_leads_model.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/meetingCommentsScreen.dart';
@@ -54,6 +55,7 @@ class TeamLeaderAssignScreen extends StatefulWidget {
   final String? salesName;
   final String? stageId;
   final bool showNavBar;
+  final String? linkedFilter;
   const TeamLeaderAssignScreen({
     super.key,
     this.stageName,
@@ -62,6 +64,7 @@ class TeamLeaderAssignScreen extends StatefulWidget {
     this.salesName,
     this.stageId,
     this.showNavBar = true,
+    this.linkedFilter,
   });
 
   @override
@@ -348,6 +351,7 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
 
     _cubit = GetLeadsTeamLeaderCubit(GetLeadsService());
     searchController.clear();
+    _cubit.linkedFilter = widget.linkedFilter;
     _loadLeads();
     context.read<SalesCubit>().fetchAllSales();
     _initUserData();
@@ -518,7 +522,7 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
                                 ],
                               ),
                               child: FloatingActionButton(
-                                heroTag: 'wa_chats_fab',
+                                heroTag: null, // بدل 'wa_chats_fab'
                                 backgroundColor: Colors.transparent,
                                 elevation: 0,
                                 onPressed: () {
@@ -819,6 +823,41 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
                                     ),
                                   ),
                         ),
+                        if (!_isSearchVisible)
+                          PopupMenuButton<String>(
+                            tooltip: "Deals",
+                            icon: Icon(
+                              Icons.handshake_outlined,
+                              color:
+                                  _cubit.linkedFilter != null
+                                      ? Colors.green
+                                      : Constants.maincolor,
+                            ),
+                            onSelected: (value) {
+                              setState(() {
+                                _cubit.linkedFilter =
+                                    value.isEmpty ? null : value;
+                              });
+                              _clearSelection();
+                              _refreshLeads();
+                            },
+                            itemBuilder:
+                                (_) => [
+                                  for (final option in const [
+                                    ['', 'All leads'],
+                                    ['another_deal', 'More deals'],
+                                    ['referral', 'Referrals'],
+                                    ['true', 'More deals + Referrals'],
+                                  ])
+                                    CheckedPopupMenuItem<String>(
+                                      value: option[0],
+                                      checked:
+                                          (_cubit.linkedFilter ?? '') ==
+                                          option[0],
+                                      child: Text(option[1]),
+                                    ),
+                                ],
+                          ),
                         SizedBox(width: 10.w),
                         // ✅ زر الفلتر
                         Container(
@@ -1937,6 +1976,11 @@ class _SalesAssignLeadsScreenState extends State<TeamLeaderAssignScreen> {
                             letterSpacing: 1,
                             color: const Color(0xff003178),
                           ),
+                        ),
+
+                        LeadLinkTags(
+                          moreDealsCount: lead.moreDeals.length,
+                          linkedReason: lead.linkedReason,
                         ),
 
                         SizedBox(height: 16.h),

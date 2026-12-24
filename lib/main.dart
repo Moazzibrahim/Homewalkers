@@ -12,6 +12,7 @@ import 'package:homewalkers_app/data/data_sources/get_all_users_api_service.dart
 import 'package:homewalkers_app/data/data_sources/get_all_users_for_signup_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/leads_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/stages_api_service.dart';
+import 'package:homewalkers_app/presentation/screens/AI/ai_chat_overlay.dart';
 import 'package:homewalkers_app/presentation/screens/decider_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -151,9 +152,21 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   NotificationCubit? _notificationCubit;
 
   // ✅ لما الشاشة تلف، أعد بناء الـ ScreenUtilInit بالـ designSize الجديد
+  // ✅ يتعمل مرة واحدة بس طول عمر الأبلكيشن
+  late final Future<bool> _firstLaunch = _checkFirstLaunch();
+
+  // ✅ حجم الشاشة الحالي، عشان نفرق بين اللف وفتح الكيبورد
+  Size _lastSize =
+      WidgetsBinding.instance.platformDispatcher.views.first.physicalSize;
+
   @override
   void didChangeMetrics() {
-    if (mounted) setState(() {});
+    final size =
+        WidgetsBinding.instance.platformDispatcher.views.first.physicalSize;
+    // الكيبورد مش بيغير physicalSize، اللف هو اللي بيغيره
+    if (size == _lastSize || !mounted) return;
+    _lastSize = size;
+    setState(() {});
   }
 
   // ✅ Portrait: نفس الـ designSize القديم (مفيش تغيير)
@@ -232,7 +245,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         builder: (context, themeMode) {
           final designSize = _designSizeFor(context);
           final isLandscape = designSize.width > designSize.height;
-
           return ScreenUtilInit(
             designSize: designSize, // ✅ بدل const Size(375, 812)
             minTextAdapt: true,
@@ -244,6 +256,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 child: MaterialApp(
                   title: 'Realatix CRM',
                   navigatorKey: navigatorKey,
+                  navigatorObservers: [aiChatObserver],
+                  builder:
+                      (context, child) => AiChatOverlay(
+                        navigatorKey: navigatorKey,
+                        child: child!,
+                      ),
                   debugShowCheckedModeBanner: false,
                   theme: ThemeData.light().copyWith(
                     textTheme: ThemeData.light().textTheme.apply(
@@ -256,10 +274,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                       fontFamily: 'Montserrat',
                     ),
                   ),
-
                   themeMode: themeMode,
                   home: FutureBuilder<bool>(
-                    future: _checkFirstLaunch(),
+                    future: _firstLaunch, // بدل _checkFirstLaunch()
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
                         return const Scaffold(

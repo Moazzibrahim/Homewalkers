@@ -29,7 +29,6 @@ class LeadsApiServiceWithQuery {
     List<String>? assignedToIds,
     List<String>?
     movedFromSalesIds, // NEW: leads that were with these sales and moved to another one
-
     DateTime? stageDateFrom,
     DateTime? stageDateTo,
     DateTime? creationDateFrom,
@@ -43,6 +42,8 @@ class LeadsApiServiceWithQuery {
     bool? ignoreDuplicate,
     bool? data,
     bool? transferefromdata,
+    List<String>? stageReasons,
+    String? linked, // ✅ القسم 3.7: another_deal | referral | true
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -72,6 +73,7 @@ class LeadsApiServiceWithQuery {
           (assignedFromIds != null && assignedFromIds.isNotEmpty) ||
           (assignedToIds != null && assignedToIds.isNotEmpty) ||
           (movedFromSalesIds != null && movedFromSalesIds.isNotEmpty) || // NEW
+          (stageReasons != null && stageReasons.isNotEmpty) ||
           creationDateFrom != null ||
           creationDateTo != null ||
           lastStageUpdateFrom != null ||
@@ -87,6 +89,14 @@ class LeadsApiServiceWithQuery {
 
       if (search != null && search.isNotEmpty) {
         queryParams["keyword"] = search;
+      }
+      if (stageReasons != null && stageReasons.isNotEmpty) {
+        // ✅ 2.5: أكتر من سبب بيتفصلوا بـ || مش ,
+        queryParams["stageReason"] = stageReasons.join("||");
+      }
+      // مش داخل في hasFilter عشان الـ limit يفضل يتبعت
+      if (linked != null && linked.isNotEmpty) {
+        queryParams["linked"] = linked;
       }
 
       /// ✅ أهم جزء: join(",") علشان ميبقاش فيه أقواس

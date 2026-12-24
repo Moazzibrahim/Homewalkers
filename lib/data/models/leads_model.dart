@@ -55,6 +55,11 @@ class LeadData {
   final num? v;
   final bool? assigntype;
   final bool? resetcreationdate;
+  // ✅ القسم 3: صفقات إضافية و referral
+  final List<dynamic> moreDeals;
+  final String? linkedTo;
+  final String? linkedReason;
+  final String? linkedAt;
 
   LeadData({
     this.whatsappnumber,
@@ -96,6 +101,10 @@ class LeadData {
     this.v,
     this.assigntype,
     this.resetcreationdate,
+    this.moreDeals = const [],
+    this.linkedTo,
+    this.linkedReason,
+    this.linkedAt,
   });
 
   factory LeadData.fromJson(Map<String, dynamic>? json) {
@@ -152,6 +161,10 @@ class LeadData {
       v: json['__v'] is num ? json['__v'] : null,
       assigntype: json['assigntype'],
       resetcreationdate: json['resetcreationdate'],
+      moreDeals: json['moreDeals'] as List<dynamic>? ?? const [],
+      linkedTo: json['linkedTo']?.toString(),
+      linkedReason: json['linkedReason']?.toString(),
+      linkedAt: json['linkedAt']?.toString(),
     );
   }
 }

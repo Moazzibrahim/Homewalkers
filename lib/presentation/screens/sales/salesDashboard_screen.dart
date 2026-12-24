@@ -9,6 +9,8 @@ import 'package:homewalkers_app/data/data_sources/meeting/get_meeting_comments.d
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_api.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_chats_screen.dart';
 import 'package:homewalkers_app/data/data_sources/whatsapp_chat/whatsapp_chat/wa_unread_cubit.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_model.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/meetingCommentsScreen.dart';
 import 'package:homewalkers_app/presentation/screens/sales/create_leads.dart';
 import 'package:homewalkers_app/presentation/screens/sales/sales_data_dashboard_screen.dart';
@@ -67,6 +69,31 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
 
   late bool isTabletDevice;
 
+  LinkedStats? _linkedStats;
+
+  Future<void> _loadLinkedStats() async {
+    try {
+      final stats = await LinkedLeadsApiService().fetchStats();
+      if (mounted) setState(() => _linkedStats = stats);
+    } catch (e) {
+      print('linked stats error: $e');
+    }
+  }
+
+  void _openLinkedLeads(String filter) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder:
+            (_) => SalesLeadsScreen(
+              linkedFilter: filter,
+              data: false,
+              transferfromdata: true,
+            ),
+      ),
+    ).then((_) => _loadLinkedStats());
+  }
+
   // ✅ scale واحد مبني على أقصر ضلع للشاشة → ثابت في portrait و landscape
   // (ده بديل .w / .h / .sp / .r اللي كانت بتبوّظ في landscape)
   late double _uiScale;
@@ -77,6 +104,7 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
     print("lead created signal -> refreshing sales dashboard");
     _dashboardCubit.fetchDashboard();
     context.read<NotificationCubit>().fetchNotifications();
+    _loadLinkedStats();
   }
 
   @override
@@ -86,15 +114,13 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
     WidgetsBinding.instance.addObserver(this);
     _checkAuth();
     LeadEvents.leadCreated.addListener(_onLeadCreated);
-
     _dashboardCubit = SalesDashboardCubit(SalesDashboardApiService());
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _dashboardCubit.fetchDashboard();
     });
-
     context.read<NotificationCubit>().initNotifications();
     context.read<NotificationCubit>().fetchNotifications();
+    _loadLinkedStats();
   }
 
   @override
@@ -122,6 +148,7 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
         if (!mounted) return;
         _dashboardCubit.fetchDashboard();
         context.read<NotificationCubit>().fetchNotifications();
+        _loadLinkedStats();
       });
     }
   }
@@ -198,7 +225,7 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
                             ],
                           ),
                           child: FloatingActionButton(
-                            heroTag: 'wa_chats_fab',
+                            heroTag: null, // بدل 'wa_chats_fab'
                             backgroundColor: Colors.transparent,
                             elevation: 0,
                             onPressed: () {
@@ -443,6 +470,7 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
         body: RefreshIndicator(
           onRefresh: () async {
             await _dashboardCubit.fetchDashboard();
+            _loadLinkedStats();
           },
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -550,7 +578,10 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
                             gridDelegate: _gridDelegate,
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
-                            itemCount: filteredStages.length + 1, // +1 Leads
+                            // itemCount: filteredStages.length + 1, // +1 Leads
+                            itemCount:
+                                filteredStages.length +
+                                3, // Leads + More deals + Referrals
                             itemBuilder: (context, index) {
                               // أول item = Leads card
                               if (index == 0) {
@@ -573,10 +604,29 @@ class _SalesdashboardScreenState extends State<SalesdashboardScreen>
                                   },
                                 );
                               }
+                              if (index == 1 || index == 2) {
+                                final isDeals = index == 1;
+                                final count =
+                                    (isDeals
+                                        ? _linkedStats?.moreDeals
+                                        : _linkedStats?.referral) ??
+                                    0;
+                                return _dashboardCard(
+                                  isDeals ? 'More deals' : 'Referrals',
+                                  '$count',
+                                  isDeals
+                                      ? Icons.add_business_rounded
+                                      : Icons.group_add_rounded,
+                                  totalCount: totalLeads.toInt(),
+                                  onTap:
+                                      () => _openLinkedLeads(
+                                        isDeals ? 'another_deal' : 'referral',
+                                      ),
+                                );
+                              }
 
                               // باقي الـ items = stages
-                              final stage = filteredStages[index - 1];
-
+                              final stage = filteredStages[index - 3];
                               return _dashboardCard(
                                 stage.name,
                                 '${stage.count}',

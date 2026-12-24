@@ -131,6 +131,7 @@ class GetLeadsService {
     DateTime? creationDateTo,
     bool? data,
     bool? transferefromdata,
+    String? linked, // ✅ القسم 3.7: another_deal | referral | true
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -206,6 +207,10 @@ class GetLeadsService {
       }
 
       // بناء URL مع query parameters
+      if (linked != null && linked.isNotEmpty) {
+        queryParams["linked"] = linked;
+      }
+
       final uri = Uri.parse(
         _filterByEmailUrl,
       ).replace(queryParameters: queryParams);
@@ -249,6 +254,7 @@ class GetLeadsService {
     DateTime? creationDateTo,
     bool? data,
     bool? transferefromdata,
+    String? linked, // ✅ القسم 3.7: another_deal | referral | true
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -324,6 +330,10 @@ class GetLeadsService {
       }
 
       // بناء URL مع query parameters
+      if (linked != null && linked.isNotEmpty) {
+        queryParams["linked"] = linked;
+      }
+
       final uri = Uri.parse(
         "${Constants.baseUrl}/users/teamleader-leads-withpagination",
       ).replace(queryParameters: queryParams);
@@ -725,6 +735,7 @@ class GetLeadsService {
     DateTime? lastCommentDateTo,
     bool? ignoreDuplicate,
     bool? transferefromdata,
+    String? linked, // ✅ القسم 3.7: another_deal | referral | true
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -820,6 +831,10 @@ class GetLeadsService {
 
       if (stageDateTo != null) {
         queryParameters["stageDateTo"] = endOfDayLocalString(stageDateTo);
+      }
+
+      if (linked != null && linked.isNotEmpty) {
+        queryParameters["linked"] = linked;
       }
 
       /// 🔹 Build URL
@@ -971,6 +986,7 @@ class GetLeadsService {
     bool? ignoreDuplicate,
     bool? data,
     bool? transferefromdata,
+    String? linked, // ✅ القسم 3.7: another_deal | referral | true
   }) async {
     try {
       // Get email and token from SharedPreferences
@@ -1084,6 +1100,10 @@ class GetLeadsService {
       if (stageDateTo != null) {
         queryParameters["stageDateTo"] = endOfDayLocalString(stageDateTo);
       }
+      if (linked != null && linked.isNotEmpty) {
+        queryParameters["linked"] = linked;
+      }
+
       if (transferefromdata == true) {
         urll = "users/GetAllLeadsAddedByUser-advanced";
       } else {
@@ -1246,7 +1266,10 @@ class GetLeadsService {
       if (response.statusCode != 200) throw Exception(response.statusCode);
 
       var added = false;
-      for (final lead in (json.decode(response.body)['data'] as List?) ?? []) {
+      final data = json.decode(response.body)['data'];
+      final list = data is Map ? data['leads'] : data; // يشتغل مع الشكلين
+      for (final lead in (list as List?) ?? []) {
+        // for (final lead in (json.decode(response.body)['data'] as List?) ?? []) {
         final id = lead['_id']?.toString();
         if (id == null || !seen.add(id)) continue;
         added = true;

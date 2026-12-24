@@ -125,8 +125,19 @@ class LeadManager {
   String? question5_text;
   String? question5_answer;
   bool? hidesalesnameonleadcomments;
+  List<dynamic> moreDeals;
+  String? linkedTo;
+  String? linkedReason;
+  String? linkedAt;
 
-  LeadManager({this.id, this.name});
+  LeadManager({
+    this.id,
+    this.name,
+    this.moreDeals = const [],
+    this.linkedTo,
+    this.linkedReason,
+    this.linkedAt,
+  });
 
   factory LeadManager.fromJson(Map<String, dynamic> json) {
     return LeadManager(id: json['_id'], name: json['name'])
@@ -197,7 +208,12 @@ class LeadManager {
       ..question4_answer = json['question4_answer']
       ..question5_text = json['question5_text']
       ..question5_answer = json['question5_answer']
-      ..hidesalesnameonleadcomments = json['hidesalesnameonleadcomments'];
+      ..hidesalesnameonleadcomments = json['hidesalesnameonleadcomments']
+      ..moreDeals =
+          json['moreDeals'] is List ? List<dynamic>.from(json['moreDeals']) : []
+      ..linkedTo = json['linkedTo']?.toString()
+      ..linkedReason = json['linkedReason']?.toString()
+      ..linkedAt = json['linkedAt']?.toString();
   }
 }
 

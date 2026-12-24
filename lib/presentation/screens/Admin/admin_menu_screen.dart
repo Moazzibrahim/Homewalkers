@@ -453,7 +453,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                           ],
                         ),
                         child: FloatingActionButton(
-                          heroTag: 'wa_chats_fab',
+                          heroTag: null, // بدل 'wa_chats_fab'
                           backgroundColor: Colors.transparent,
                           elevation: 0,
                           onPressed: () {

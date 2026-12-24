@@ -49,8 +49,6 @@ class LoginApiService {
         'deviceId': localDeviceId,
         'platform': platform,
       };
-      log('📦 Login Body: ${jsonEncode(loginBody)}');
-
       // ✅ استخدام HttpClient بدلاً من http
       final response = await HttpClient.post(
         Uri.parse("$baseUrl/Signup/login"),

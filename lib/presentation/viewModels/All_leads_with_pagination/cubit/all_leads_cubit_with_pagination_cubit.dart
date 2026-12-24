@@ -33,8 +33,8 @@ class AllLeadsCubitWithPagination extends Cubit<AllLeadsState> {
     List<String>? addedByIds,
     List<String>? assignedFromIds,
     List<String>? assignedToIds,
-    List<String>? movedFromSalesIds,   // NEW
-
+    List<String>? movedFromSalesIds, // NEW
+    List<String>? stageReasons,
     DateTime? stageDateFrom,
     DateTime? stageDateTo,
     DateTime? creationDateFrom,
@@ -43,11 +43,11 @@ class AllLeadsCubitWithPagination extends Cubit<AllLeadsState> {
     DateTime? lastStageUpdateTo,
     DateTime? lastCommentDateFrom,
     DateTime? lastCommentDateTo,
-
     bool? duplicates,
     bool? ignoreDuplicate,
     bool? transferefromdata,
     bool? data,
+    String? linked, // ✅ القسم 3.7: another_deal | referral | true
   }) async {
     /// ✅ لو أول صفحة → reset حقيقي
     if (page == 1) {
@@ -60,7 +60,6 @@ class AllLeadsCubitWithPagination extends Cubit<AllLeadsState> {
         page: page,
         limit: limit,
         search: search,
-
         /// ✅ مرر الليستات زي ما هي
         salesIds: salesIds,
         developerIds: developerIds,
@@ -72,7 +71,7 @@ class AllLeadsCubitWithPagination extends Cubit<AllLeadsState> {
         addedByIds: addedByIds,
         assignedFromIds: assignedFromIds,
         assignedToIds: assignedToIds,
-        movedFromSalesIds: movedFromSalesIds,   // NEW
+        movedFromSalesIds: movedFromSalesIds, // NEW
         stageDateFrom: stageDateFrom,
         stageDateTo: stageDateTo,
         creationDateFrom: creationDateFrom,
@@ -85,6 +84,8 @@ class AllLeadsCubitWithPagination extends Cubit<AllLeadsState> {
         ignoreDuplicate: ignoreDuplicate,
         data: data,
         transferefromdata: transferefromdata,
+        stageReasons: stageReasons,
+        linked: linked,
       );
 
       if (response != null) {

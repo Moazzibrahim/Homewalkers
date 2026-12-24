@@ -24,6 +24,7 @@ class GetLeadsTeamLeaderCubit extends Cubit<GetLeadsTeamLeaderState> {
   bool isFetchingMore = false;
   int currentPage = 1;
   int? totalLeadsCount;
+  String? linkedFilter; // another_deal | referral | true
 
   GetLeadsTeamLeaderCubit(this._getLeadsService)
     : super(GetLeadsTeamLeaderInitial());
@@ -44,6 +45,7 @@ class GetLeadsTeamLeaderCubit extends Cubit<GetLeadsTeamLeaderState> {
     bool? data,
     bool? transferefromdata,
     bool resetPagination = false,
+    String? linked, // another_deal | referral | true
   }) async {
     // ✅ Prevent concurrent requests
     if (isFetchingMore) {
@@ -108,6 +110,7 @@ class GetLeadsTeamLeaderCubit extends Cubit<GetLeadsTeamLeaderState> {
         creationDateTo: creationDateTo,
         data: data,
         transferefromdata: transferefromdata,
+        linked: linked ?? linkedFilter,
       );
 
       if (result != null && result.data != null) {
@@ -173,6 +176,7 @@ class GetLeadsTeamLeaderCubit extends Cubit<GetLeadsTeamLeaderState> {
                 creationDateTo: creationDateTo,
                 data: data,
                 transferefromdata: transferefromdata,
+                linked: linked,
               );
               return;
             } else {

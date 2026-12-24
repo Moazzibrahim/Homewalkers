@@ -6,11 +6,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/data/models/leadStagesModel.dart';
+import 'package:homewalkers_app/presentation/screens/Admin/stage_reason_selector.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/add_comment/add_comment_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/add_comment/add_comment_state.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/change_stage/change_stage_cubit.dart';
 import 'package:homewalkers_app/presentation/viewModels/sales/change_stage/change_stage_state.dart';
 import 'package:homewalkers_app/presentation/widgets/change_stage_widget.dart';
+import 'package:homewalkers_app/presentation/widgets/stage_reson_mixin.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,7 +40,8 @@ class CustomAddCommentAdmin extends StatefulWidget {
   State<CustomAddCommentAdmin> createState() => _AddCommentBottomSheetState();
 }
 
-class _AddCommentBottomSheetState extends State<CustomAddCommentAdmin> {
+class _AddCommentBottomSheetState extends State<CustomAddCommentAdmin>
+    with StageReasonsMixin {
   final TextEditingController _firstCommentController = TextEditingController();
   final TextEditingController _secondCommentController =
       TextEditingController();
@@ -65,6 +68,7 @@ class _AddCommentBottomSheetState extends State<CustomAddCommentAdmin> {
   void initState() {
     super.initState();
     _loadUserData();
+    loadStageReasons();
 
     final now = DateTime.now();
     final formattedNow = DateFormat('yyyy-MM-dd hh:mm a').format(now);
@@ -164,6 +168,14 @@ class _AddCommentBottomSheetState extends State<CustomAddCommentAdmin> {
                     onPressed: () {
                       setState(() {
                         _showStageSection = !_showStageSection;
+                        // قفل القسم = إلغاء تغيير الـ stage
+                        if (!_showStageSection) {
+                          _selectedStageId = null;
+                          _selectedStageName = null;
+                          _selectedStageDate = null;
+                          doneDealData = null;
+                          selectedReasons = [];
+                        }
                       });
                     },
                     style: TextButton.styleFrom(
@@ -269,6 +281,7 @@ class _AddCommentBottomSheetState extends State<CustomAddCommentAdmin> {
                       },
                       onStageSelected: (stageName, stageId) {
                         setState(() {
+                          if (stageId != _selectedStageId) selectedReasons = [];
                           _selectedStageName = stageName;
                           _selectedStageId = stageId;
                         });
@@ -276,6 +289,13 @@ class _AddCommentBottomSheetState extends State<CustomAddCommentAdmin> {
                           _applyNoAnswerLogic();
                         }
                       },
+                    ),
+                    SizedBox(height: (10 * tabletHeightScale).h),
+                    StageReasonsSelector(
+                      options: reasonsFor(_selectedStageId),
+                      selected: selectedReasons,
+                      maxSelected: 15,
+                      onChanged: (v) => setState(() => selectedReasons = v),
                     ),
                   ],
                 ),
@@ -431,62 +451,60 @@ class _AddCommentBottomSheetState extends State<CustomAddCommentAdmin> {
                                       return;
                                     }
 
+                                    if (!await checkReasons(_selectedStageId)) {
+                                      if (mounted) {
+                                        setState(
+                                          () => _showStageSection = true,
+                                        );
+                                      }
+                                      return;
+                                    }
                                     if (_showStageSection &&
                                         (_selectedStageName == "Done Deal" ||
                                             _selectedStageName == "EOI")) {
-                                      if (doneDealData == null ||
-                                          doneDealData!.isEmpty ||
-                                          (doneDealData!['unitPrice'] == null ||
-                                              doneDealData!['unitPrice']
-                                                  .toString()
-                                                  .isEmpty) ||
-                                          (doneDealData!['unitNumber'] ==
-                                                  null ||
-                                              doneDealData!['unitNumber']
-                                                  .toString()
-                                                  .isEmpty) ||
-                                          (doneDealData!['commissionRatio'] ==
-                                                  null ||
-                                              doneDealData!['commissionRatio']
-                                                  .toString()
-                                                  .isEmpty) ||
-                                          (doneDealData!['cashbackRatio'] ==
-                                                  null ||
-                                              doneDealData!['cashbackRatio']
-                                                  .toString()
-                                                  .isEmpty)) {
+                                      bool isMissing(String key) =>
+                                          (doneDealData?[key]
+                                                      ?.toString()
+                                                      .trim() ??
+                                                  '')
+                                              .isEmpty;
+
+                                      final unitPrice =
+                                          double.tryParse(
+                                            '${doneDealData?['unitPrice']}',
+                                          ) ??
+                                          0;
+                                      final ratio =
+                                          double.tryParse(
+                                            '${doneDealData?['commissionRatio']}',
+                                          ) ??
+                                          0;
+
+                                      String? message;
+                                      if (isMissing('unitPrice')) {
+                                        message = "Unit Price is required";
+                                      } else if (unitPrice <= 0) {
+                                        message =
+                                            "Unit Price must be a number greater than 0 (without commas)";
+                                      } else if (isMissing('unitNumber')) {
+                                        message = "Unit number is required";
+                                      } else if (ratio <= 0 || ratio > 100) {
+                                        message =
+                                            "Commission ratio must be greater than 0 and up to 100";
+                                      }
+
+                                      if (message != null) {
                                         showDialog(
                                           context: context,
                                           builder:
                                               (_) => AlertDialog(
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        (12 * tabletScale).r,
-                                                      ),
-                                                ),
-                                                title: Text(
-                                                  "Warning",
-                                                  style: TextStyle(
-                                                    fontSize:
-                                                        (18 * tabletFontScale)
-                                                            .sp,
-                                                  ),
-                                                ),
-                                                content: Text(
-                                                  "$_selectedStageName data is required",
-                                                  style: TextStyle(
-                                                    fontSize:
-                                                        (14 * tabletFontScale)
-                                                            .sp,
-                                                  ),
-                                                ),
+                                                title: const Text("Warning"),
+                                                content: Text(message!),
                                               ),
                                         );
                                         return;
                                       }
-                                    }
-
+                                    } // مفيش else هنا
                                     final text1 =
                                         _firstCommentController.text.trim();
                                     final text2 =
@@ -649,8 +667,14 @@ class _AddCommentBottomSheetState extends State<CustomAddCommentAdmin> {
                                             leed: widget.leadId!,
                                             userlog: userlogId!,
                                             usernamelog: userlogId!,
+                                            stageId: _selectedStageId,
+                                            reasons:
+                                                reasonsByStage.containsKey(
+                                                      _selectedStageId,
+                                                    )
+                                                    ? selectedReasons
+                                                    : null,
                                           );
-
                                       await context
                                           .read<AddCommentCubit>()
                                           .editLastDateComment(widget.leadId!);

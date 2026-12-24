@@ -6,6 +6,8 @@ import 'package:homewalkers_app/core/constants/constants.dart';
 import 'package:homewalkers_app/core/constants/event_handler.dart';
 import 'package:homewalkers_app/data/data_sources/leads_api_service.dart';
 import 'package:homewalkers_app/data/data_sources/meeting/get_meeting_comments.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_api_service.dart';
+import 'package:homewalkers_app/data/models/Deals/linked_leads_model.dart';
 import 'package:homewalkers_app/presentation/screens/Admin/meetingCommentsScreen.dart';
 import 'package:homewalkers_app/presentation/screens/manager/manager_dashboard_data_screen.dart';
 import 'package:homewalkers_app/presentation/screens/manager/manager_leads_screen.dart';
@@ -126,6 +128,27 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen>
     print("lead created signal -> refreshing manager dashboard");
     _managerCubit.getManagerDashboardCounts();
     context.read<NotificationCubit>().fetchNotifications();
+    _loadLinkedStats();
+  }
+
+  LinkedStats? _linkedStats;
+
+  Future<void> _loadLinkedStats() async {
+    try {
+      final stats = await LinkedLeadsApiService().fetchStats();
+      if (mounted) setState(() => _linkedStats = stats);
+    } catch (e) {
+      print('linked stats error: $e');
+    }
+  }
+
+  void _openLinkedLeads(String filter) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ManagerLeadsScreen(data: true, linkedFilter: filter),
+      ),
+    ).then((_) => _loadLinkedStats());
   }
 
   @override
@@ -133,15 +156,12 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     LeadEvents.leadCreated.addListener(_onLeadCreated);
-
+    _loadLinkedStats();
     _checkAuth();
-
     _managerCubit = GetManagerLeadsCubit(GetLeadsService())
       ..getManagerDashboardCounts();
-
     context.read<NotificationCubit>().initNotifications();
     context.read<NotificationCubit>().fetchNotifications();
-
     print("init notifications called");
   }
 
@@ -153,6 +173,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen>
         if (!mounted) return;
         _managerCubit.getManagerDashboardCounts();
         context.read<NotificationCubit>().fetchNotifications();
+        _loadLinkedStats();
       });
     }
   }
@@ -343,6 +364,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen>
         body: RefreshIndicator(
           onRefresh: () async {
             await _managerCubit.getManagerDashboardCounts();
+            _loadLinkedStats();
           },
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -416,6 +438,18 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen>
                                       builder: (_) => ManagerTeamLeaderScreen(),
                                     ),
                                   ),
+                            },
+                            {
+                              'title': 'More deals',
+                              'count': _linkedStats?.moreDeals ?? 0,
+                              'icon': Icons.add_business_rounded,
+                              'onTap': () => _openLinkedLeads('another_deal'),
+                            },
+                            {
+                              'title': 'Referrals',
+                              'count': _linkedStats?.referral ?? 0,
+                              'icon': Icons.group_add_rounded,
+                              'onTap': () => _openLinkedLeads('referral'),
                             },
                             if (managerFresh != null)
                               {
