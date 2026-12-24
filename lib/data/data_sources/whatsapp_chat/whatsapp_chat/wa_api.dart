@@ -151,6 +151,7 @@ class WaChatApi {
     bool unreadOnly = false,
     String salesId = '',
     String view = '',
+    String interest = '',
   }) async {
     final r = await _call(
       'GET',
@@ -162,8 +163,13 @@ class WaChatApi {
         'unread': unreadOnly ? '1' : null,
         'salesId': salesId,
         'view': view,
+        'interest': interest,
       },
     );
+    // 🔍 مؤقت: امسحه بعد ما نعرف اسم الحقل
+    final rows = (r as Map)['rows'] as List? ?? [];
+    if (rows.isNotEmpty) dev.log('CONV ${jsonEncode(rows.first)}');
+
     return WaConversationsPage.fromJson(Map<String, dynamic>.from(r));
   }
 

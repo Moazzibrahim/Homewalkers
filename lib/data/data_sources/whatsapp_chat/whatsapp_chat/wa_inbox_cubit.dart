@@ -95,7 +95,7 @@ class WaInboxCubit extends Cubit<WaInboxState> {
     final sock = WaSocketService.instance;
     _upSub = sock.updates.listen(_onUpdate);
     _revSub = sock.revokes.listen(_onRevoke);
-    _reSub = sock.resyncs.listen((_) => load(silent: true));
+    _reSub = sock.resyncs.listen((_) => _refreshTop());
   }
 
   // ---------- Initial load: permissions -> sales -> conversations -> socket ----------
@@ -120,16 +120,8 @@ class WaInboxCubit extends Cubit<WaInboxState> {
     }
   }
 
-  bool _matchInterest(WaConversation c) {
-    if (state.interest.isEmpty) return true;
-    final st = (c.lead?.stage ?? '').toLowerCase().replaceAll(
-      RegExp(r'[\s_\-]'),
-      '',
-    );
-    return state.interest == 'interested'
-        ? st == 'interested'
-        : st == 'notinterested';
-  }
+  bool _matchInterest(WaConversation c) =>
+      state.interest.isEmpty || c.interest == state.interest;
 
   // لو الفلتر شغال والنتيجة قليلة، كمّل تحميل صفحات
   Future<void> _fillIfNeeded() async {
@@ -145,7 +137,7 @@ class WaInboxCubit extends Cubit<WaInboxState> {
 
   void setInterest(String v) {
     if (v == state.interest) return;
-    emit(state.copyWith(interest: v));
+    emit(state.copyWith(interest: v, selected: <String>{}));
     load(silent: true);
   }
 
@@ -162,6 +154,7 @@ class WaInboxCubit extends Cubit<WaInboxState> {
         unreadOnly: state.unreadOnly,
         salesId: state.salesFilter,
         view: state.view,
+        interest: state.interest,
       );
       if (id != _req) return;
       emit(
@@ -171,7 +164,6 @@ class WaInboxCubit extends Cubit<WaInboxState> {
           page: p.page,
           pages: p.pages,
           total: p.total,
-          selected: <String>{},
           loadingMore: false,
           clearError: true,
         ),
@@ -208,6 +200,7 @@ class WaInboxCubit extends Cubit<WaInboxState> {
         unreadOnly: state.unreadOnly,
         salesId: state.salesFilter,
         view: state.view,
+        interest: state.interest,
       );
       if (id != _req) return;
       final known = state.conversations.map((c) => c.id).toSet();
@@ -231,21 +224,48 @@ class WaInboxCubit extends Cubit<WaInboxState> {
   // ---------- Filters ----------
   void setQuery(String q) {
     if (q == state.query) return;
-    emit(state.copyWith(query: q));
+    emit(state.copyWith(query: q, selected: <String>{}));
     load(silent: true);
   }
 
   void setUnreadOnly(bool v) {
-    emit(state.copyWith(unreadOnly: v));
+    emit(state.copyWith(unreadOnly: v, selected: <String>{}));
     load(silent: true);
   }
 
   void setSalesFilter(String v) {
-    emit(state.copyWith(salesFilter: v));
+    emit(state.copyWith(salesFilter: v, selected: <String>{}));
     load(silent: true);
   }
 
   void clearError() => emit(state.copyWith(clearError: true));
+
+  Future<void> _refreshTop() async {
+    final id = _req; // من غير ++ عشان ما نلغيش loadMore
+    try {
+      final p = await _api.getConversations(
+        page: 1,
+        q: state.query,
+        unreadOnly: state.unreadOnly,
+        salesId: state.salesFilter,
+        view: state.view,
+        interest: state.interest,
+      );
+      if (id != _req || isClosed) return;
+
+      final fetched = p.rows.map((c) => c.id).toSet();
+      final merged = [
+        ...p.rows.where(_matchInterest),
+        ...state.conversations.where((c) => !fetched.contains(c.id)),
+      ]..sort((a, b) => b.sortTime.compareTo(a.sortTime));
+
+      emit(
+        state.copyWith(conversations: merged, pages: p.pages, total: p.total),
+      );
+    } on WaApiException catch (e) {
+      if (id == _req && !isClosed) emit(state.copyWith(error: e.message));
+    }
+  }
 
   // ---------- Multi-select (for assign) ----------
   void toggleSelect(String id) {
@@ -380,12 +400,13 @@ class WaInboxCubit extends Cubit<WaInboxState> {
     final i = list.indexWhere((c) => c.id == conv.id);
     if (i < 0) {
       // New conversation not in the list (lead may not be linked yet) -> refetch the first page
-      load(silent: true);
+      _refreshTop();
+      // load(silent: true);
       return;
     }
     list[i] = conv.withLeadFrom(list[i]);
     list.sort((a, b) => b.sortTime.compareTo(a.sortTime)); // newest first
-    emit(state.copyWith(conversations: list));
+    emit(state.copyWith(conversations: list.where(_matchInterest).toList()));
   }
 
   void _onRevoke(String conversationId) {

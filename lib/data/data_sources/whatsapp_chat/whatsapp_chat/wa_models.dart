@@ -130,6 +130,7 @@ class WaConversation {
   final bool windowOpen;
   final WaLead? lead;
   final bool archived, blocked;
+  final String interest;
 
   const WaConversation({
     required this.id,
@@ -146,6 +147,7 @@ class WaConversation {
     this.lead,
     this.archived = false, // NEW
     this.blocked = false,
+    this.interest = '',
   });
 
   factory WaConversation.fromJson(Map<String, dynamic> j) => WaConversation(
@@ -166,6 +168,7 @@ class WaConversation {
     lead: _m(j['lead']) == null ? null : WaLead.fromJson(_m(j['lead'])!),
     archived: j['archived'] == true, // NEW
     blocked: j['blocked'] == true,
+    interest: _s(j['interest']),
   );
 
   /// Display name: lead name, then WhatsApp name, then the phone number
@@ -198,6 +201,7 @@ class WaConversation {
     DateTime? windowEndsAt,
     bool? archived, // NEW
     bool? blocked,
+    String? interest,
     WaLead? lead,
   }) => WaConversation(
     id: id,
@@ -214,17 +218,20 @@ class WaConversation {
     lead: lead ?? this.lead,
     archived: archived ?? this.archived, // NEW
     blocked: blocked ?? this.blocked,
+    interest: interest ?? this.interest,
   );
 
   /// Socket events and /read do not return lead — keep the existing one
-  WaConversation withLeadFrom(WaConversation old) =>
-      lead != null
-          ? this
-          : copyWith(
-            lead: old.lead,
-            leadId: leadId.isEmpty ? old.leadId : null,
-            leadName: leadName.isEmpty ? old.leadName : null,
-          );
+  WaConversation withLeadFrom(WaConversation old) {
+    final kept = interest.isEmpty ? old.interest : interest;
+    if (lead != null) return copyWith(interest: kept);
+    return copyWith(
+      interest: kept,
+      lead: old.lead,
+      leadId: leadId.isEmpty ? old.leadId : null,
+      leadName: leadName.isEmpty ? old.leadName : null,
+    );
+  }
 }
 
 class WaConversationsPage {
